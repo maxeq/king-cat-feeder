@@ -27,6 +27,7 @@ enum class Cmd : uint8_t {
   Tare,
   RawDump,
   PirSelfTest,
+  Press,  // the button, from the console: dose, cancel, or close the door (bench runs)
 };
 
 struct Status {

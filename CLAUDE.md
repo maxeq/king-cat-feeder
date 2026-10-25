@@ -91,7 +91,7 @@ The layers depend only downward: `net` → `app` → `logic` and `drivers` → `
 
 ## Hardware facts that bite
 
-- **Door servo (MF90)** is mounted upside down, so its scale is mirrored: closed = 175, open = 75. It holds its own angle; detach it when closed. There is no spare: be careful with stall tests.
+- **Door servo (MF90)** is mounted upside down, so its scale is mirrored: closed = 180, open = 80 (since the horn was re-seated on 24.10; don't turn the door by hand with the servo off, it loses the match). It holds its own angle; detach it when closed. There is no spare: be careful with stall tests.
 - **Rotor servo (FS90R, continuous).** Drive its pin LOW on the first line of `setup()`. Detach it and hold the line LOW when idle, or it creeps. Its zero is set with the trimmer, in the middle of the dead band.
 - **HX711.** Use 3.3 V only. `begin()` with a reset and a bare `read()` or `tare()` hang forever without a chip, so probe DT first and use `wait_ready_timeout`. Samples come from `readRaw()` in `scale.cpp`, never the library's `read()`, which waits for DT without a limit. Calibration is 363.7 with a positive sign. The tray must be empty at boot; a loaded tray keeps the saved tare.
 - **LEDC.** The servos use ESP32Servo timer bookkeeping (`allocateTimer(1)`); the light is channel 4 at 5 kHz.

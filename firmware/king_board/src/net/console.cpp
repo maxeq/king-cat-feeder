@@ -24,7 +24,7 @@ static char typed[48];
 static size_t typedLen = 0;
 static int tries = 0;
 
-#define BANNER "=== king board " FW_VERSION ": a/A auto | f/b/s,1..9 | o/c/q | L/l | p | g | ? ==="
+#define BANNER "=== king board " FW_VERSION ": a/A auto | d dose | f/b/s,1..9 | o/c/q | L/l | p | g | ? ==="
 
 // a peer that stops reading (a laptop gone to sleep) is dropped rather than waited for
 static bool telnetLine(const char* m) {
@@ -134,6 +134,9 @@ static void command(char ch) {
     case 'p':
       say(s.pir ? "PIR now: MOTION" : "PIR now: quiet");
       break;
+    case 'd':
+      send(Cmd::Press);
+      break;  // the button: dose, cancel, or close the door
     case 'T':
       send(Cmd::PirSelfTest);
       break;

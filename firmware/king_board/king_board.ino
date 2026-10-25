@@ -15,7 +15,7 @@
 //   nvs      core 0, priority 1   NVS writes (milliseconds each, never in the control tick)
 //
 // Serial / telnet (nc <ip> 23, asks for the web password):
-//   a/A auto off/on   f/b/s, 1..9 rotor   o/c/q, </> door   L/l light
+//   a/A auto off/on   d button (dose/cancel/close)   f/b/s, 1..9 rotor   o/c/q, </> door   L/l light
 //   p/T PIR   g I2C scan   v/S grove   w/r/t scale   I/i indicator   ? status
 
 #include "src/version.h"
@@ -70,7 +70,7 @@ void setup() {
   wifiBegin();
   watchdogSubscribe();  // the loop task, after the slow Wi-Fi start
 
-  say("=== KING BOARD: a/A auto | f/b/s,1..9 | o/c/q | L/l | p | g | ? ===");
+  say("=== KING BOARD: a/A auto | d dose | f/b/s,1..9 | o/c/q | L/l | p | g | ? ===");
 }
 
 // the network task: everything here may be slow, none of it touches hardware

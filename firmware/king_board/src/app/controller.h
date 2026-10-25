@@ -35,6 +35,7 @@ class Controller {
   Ports p_;
   feeder::Fsm fsm_;
   bool halted_ = false;
+  bool pressWanted_ = false;  // Cmd::Press, taken by the next tick as a button press
   bool wasDosing_ = false;
   Deadline pulseStop_;                               // a console pulse ends here
   Deadline overrunHold_;                             // TickOverrun stays set until here

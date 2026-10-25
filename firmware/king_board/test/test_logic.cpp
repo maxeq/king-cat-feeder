@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "config.h"
 #include "logic/dose.h"
@@ -100,7 +101,55 @@ static void testOpensDoorOnce() {
     sim.advance();
   }
   CHECK(opens == 1);
-  CHECK(firstOpen >= 3000);  // 3 s of shaking first
+  CHECK(firstOpen >= 2 * START_KNOCKS * START_KNOCK_MS + START_PUSH_MS);  // the hammer first
+}
+
+static void testHammerThenRockingCycle() {
+  std::printf("dose starts with a hammer, then feeds in rocking cycles (bench 24.10)\n");
+  Sim sim;
+  sim.rate = 0;  // nothing flows, so no early stop at the target: the whole programs run
+  dose::Controller c;
+  c.startWeighed(0, sim.grams);
+  struct Run {
+    int us;
+    uint32_t ms;
+  };
+  std::vector<Run> runs;
+  int us = -1;
+  uint32_t since = 0, doorAt = 0;
+  for (int i = 0; i < 3000; i++) {  // 30 s: the hammer, the first weigh and one full cycle
+    dose::Output o = c.step(sim.now, sim.sample());
+    if (o.openDoor && !doorAt) doorAt = sim.now;
+    if (o.rotorUs != us) {
+      if (us >= 0) runs.push_back({us, sim.now - since});
+      us = o.rotorUs;
+      since = sim.now;
+    }
+    sim.rotorUs = o.rotorUs;
+    sim.advance();
+  }
+  // the hammer: START_KNOCKS forward/back pairs, then a push, then the rotor stops to weigh
+  CHECK(runs.size() > (size_t)(2 * START_KNOCKS + 2 + 2 * FEED_ROCKS));
+  size_t k = 0;
+  for (int i = 0; i < START_KNOCKS; i++) {
+    CHECK(runs[k].us == ROT_FWD && runs[k].ms == START_KNOCK_MS);
+    k++;
+    CHECK(runs[k].us == ROT_BACK && runs[k].ms == START_KNOCK_MS);
+    k++;
+  }
+  CHECK(runs[k].us == ROT_FWD && runs[k].ms == START_PUSH_MS);
+  k++;
+  CHECK(doorAt == 2 * START_KNOCKS * START_KNOCK_MS + START_PUSH_MS);  // the door opens after the hammer
+  CHECK(runs[k].us == ROT_STOP);                                       // the first weigh
+  k++;
+  // one cycle: FEED_ROCKS slow-forward/reverse pairs, then the rotor stops to weigh
+  for (int i = 0; i < FEED_ROCKS; i++) {
+    CHECK(runs[k].us == ROT_FWD_SLOW && runs[k].ms == FEED_SLOW_MS);
+    k++;
+    CHECK(runs[k].us == ROT_BACK && runs[k].ms == FEED_REVERSE_MS);
+    k++;
+  }
+  CHECK(runs[k].us == ROT_STOP);
 }
 
 static void testJamEscalates() {
@@ -139,7 +188,7 @@ static void testCancel() {
 static void testTimeout() {
   std::printf("slow trickle hits the timeout\n");
   Sim sim;
-  sim.rate = 0.4f;  // ~1.2 g per cycle: flowing, but slow
+  sim.rate = 0.5f;  // ~1.1 g per rocking cycle: flowing, but slow
   dose::Params p;
   p.timeout = 20000;
   CHECK(runDose(sim, false, {}, p) == dose::Result::Timeout);
@@ -422,9 +471,12 @@ static void testRandomizedDoses() {
     expect(opens <= 1, "door opened more than once");
     expect(longestRun <= ROTOR_MAX_RUN_MS, "one rotor command ran longer than the driver cap");
     // a steady paw through both confirm weighs is indistinguishable from food: allow for it
-    float pawNow = (paws && sim.now >= pawOn && sim.now < pawOff + 1000) ? pawWeight : 0;
-    if (creeps && sim.now >= creepOn && sim.now < creepOff + 1000) pawNow += creepStep * creepSteps;
-    bool catNow = catOn != UINT32_MAX && sim.now >= catOn && sim.now < catOff;
+    // judge what was on the tray when the dose ended, not one tick later (the loop advanced after the last
+    // step)
+    uint32_t tEnd = sim.now - CONTROL_TICK_MS;
+    float pawNow = (paws && tEnd >= pawOn && tEnd < pawOff + 1000) ? pawWeight : 0;
+    if (creeps && tEnd >= creepOn && tEnd < creepOff + 1000) pawNow += creepStep * creepSteps;
+    bool catNow = catOn != UINT32_MAX && tEnd >= catOn && tEnd < catOff;
     expect(r != dose::Result::Reached || food >= DOSE_TARGET_G - 1.0f - pawNow,
            "reached on the cat's weight");
     expect(r != dose::Result::Timeout || food < DOSE_TARGET_G + 1.0f,
@@ -808,6 +860,7 @@ static void testHealthWords() {
 int main() {
   testReachesTarget();
   testOpensDoorOnce();
+  testHammerThenRockingCycle();
   testJamEscalates();
   testScaleFaultStopsWithoutEscalation();
   testCancel();

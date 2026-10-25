@@ -276,7 +276,7 @@ static void testHaltDropsEveryCommand() {
   int before = r.hw.actuatorCalls;
   const Cmd all[] = {Cmd::AutoOn,      Cmd::RotorFwd,  Cmd::RotorBack, Cmd::RotorPulse,  Cmd::DoorOpen,
                      Cmd::DoorClose,   Cmd::DoorNudge, Cmd::LightOn,   Cmd::LightAlways, Cmd::LightPct,
-                     Cmd::IndicatorOn, Cmd::RotorStop, Cmd::Tare,      Cmd::PirSelfTest};
+                     Cmd::IndicatorOn, Cmd::RotorStop, Cmd::Tare,      Cmd::PirSelfTest, Cmd::Press};
   for (Cmd c : all)
     r.send(c, 500);
   r.hw.buttonOnce = true;
@@ -384,6 +384,31 @@ static void testFaultWordFollowsTheHardware() {
   CHECK(has(r.ctl.stateWord(), State::CameraBusy));
 }
 
+static void testConsolePressIsTheButton() {
+  std::printf("control: 'd' doses, cancels and closes like the button, but doesn't re-arm the rotor\n");
+  Rig r;
+  r.send(Cmd::Press);
+  r.tick();
+  CHECK(r.ctl.status(r.hw.now).dosing);  // door closed: a dose
+  r.run(2000);
+  r.send(Cmd::Press);
+  r.run(3000);
+  CHECK(!r.ctl.status(r.hw.now).dosing);  // during a dose: cancelled
+  CHECK(r.hw.logged.find("CANCELLED") != std::string::npos);
+  CHECK(!r.hw.doorClosed());  // a cancelled dose still opens the door
+  r.send(Cmd::Press);
+  r.tick();
+  CHECK(r.hw.doorClosed());  // door open: closes
+  r.hw.tripped = true;
+  r.send(Cmd::Press);  // door closed, rotor latched: a dose would run with a dead rotor
+  r.run(DOSE_TIMEOUT + 10000);
+  CHECK(r.hw.tripped);  // stays latched: re-arming is the operator's 's'
+  CHECK(!r.ctl.status(r.hw.now).dosing);
+  CHECK(r.ctl.status(r.hw.now).alarm == feeder::Alarm::None);  // no false "no food"
+  CHECK(r.hw.doorClosed());
+  CHECK(r.hw.logged.find("refused, safety stop latched") != std::string::npos);
+}
+
 static void testButtonClearsATrip() {
   std::printf("control: the button re-arms a latched rotor stop\n");
   Rig r;
@@ -464,7 +489,7 @@ static void testRandomizedCommands() {
       }
     };
     for (int i = 0; i < 20000; i++) {  // 200 s
-      if (rnd.chance(0.01f)) r.send((Cmd)(rnd.next() % ((int)Cmd::PirSelfTest + 1)), (int)(rnd.next() % 900));
+      if (rnd.chance(0.01f)) r.send((Cmd)(rnd.next() % ((int)Cmd::Press + 1)), (int)(rnd.next() % 900));
       if (rnd.chance(0.0005f)) r.hw.buttonOnce = true;
       if (rnd.chance(0.002f)) r.hw.pir = !r.hw.pir;
       if (rnd.chance(0.0005f)) r.ctl.halt();
@@ -495,6 +520,7 @@ int main() {
   testPulseRefusedWhileDosing();
   testOverrunFaultClearsForGood();
   testFaultWordFollowsTheHardware();
+  testConsolePressIsTheButton();
   testButtonClearsATrip();
   testNudgeStaysInRange();
   testBootRestoresAndReports();

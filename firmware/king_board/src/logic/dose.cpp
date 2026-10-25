@@ -44,11 +44,16 @@ void Controller::startWeighed(uint32_t now, float startGrams) {
   t0_ = now;
   startGrams_ = prevGrams_ = lastGrams_ = startGrams;
   level_ = emptyCycles_ = 0;
-  // loosen the kibble before the first weigh
-  static const Segment shake[] = {
-      {ROT_FWD, SHAKE_MS, false}, {ROT_BACK, SHAKE_MS, false}, {ROT_FWD, SHAKE_MS, false}};
+  // break the bridge over the fill window before the first weigh: knocks, then a push
+  Segment s[2 * START_KNOCKS + 1];
+  for (size_t i = 0; i < (size_t)START_KNOCKS; i++) {
+    s[2 * i] = {ROT_FWD, START_KNOCK_MS, false};
+    s[2 * i + 1] = {ROT_BACK, START_KNOCK_MS, false};
+  }
+  const size_t end = 2 * (size_t)START_KNOCKS;
+  s[end] = {ROT_FWD, START_PUSH_MS, false};
   program_ = Program::Shake;
-  load(shake, 3, now);
+  load(s, 2 * START_KNOCKS + 1, now);
 }
 
 void Controller::startTimed(uint32_t now) {
@@ -69,9 +74,13 @@ void Controller::startTimed(uint32_t now) {
 void Controller::loadCycle(uint32_t now, Messages& log) {
   program_ = Program::Cycle;
   switch (level_) {
-    case 0: {  // normal: unload, then a slow feed
-      static const Segment s[] = {{ROT_BACK, UNLOAD_MS, true}, {ROT_FWD_SLOW, FEED_SLOW_MS, true}};
-      load(s, 2, now);
+    case 0: {  // normal: rock (slow forward, short reverse) a few times, then weigh
+      Segment s[2 * FEED_ROCKS];
+      for (size_t i = 0; i < (size_t)FEED_ROCKS; i++) {
+        s[2 * i] = {ROT_FWD_SLOW, FEED_SLOW_MS, true};
+        s[2 * i + 1] = {ROT_BACK, FEED_REVERSE_MS, false};
+      }
+      load(s, 2 * FEED_ROCKS, now);
       break;
     }
     case 1: {

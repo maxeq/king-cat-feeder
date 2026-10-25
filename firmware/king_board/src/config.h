@@ -20,7 +20,9 @@ const int PIN_AUX = 21;  // spare
 const int ROT_STOP = 1500, ROT_FWD = 1700, ROT_BACK = 1300;
 const int ROT_FWD_SLOW = 1600;                      // slower feed jams less
 const int SERVO_MIN_US = 500, SERVO_MAX_US = 2500;  // pulse range for both servos
-const int ANG_CLOSED = 175, ANG_OPEN = 75;          // servo is upside down, so closed > open
+// servo is upside down, so closed > open. Bench 24.10, after re-seating the horn: at 175 the door
+// stopped 5 deg short of closed, and open at 75 was too wide
+const int ANG_CLOSED = 180, ANG_OPEN = 80;
 const int ANG_NUDGE_MIN = 40, ANG_NUDGE_MAX = 180;  // console calibration nudges stay in here
 const uint32_t STEP_MS = 15;                        // door: one degree per step
 const uint32_t DOOR_ATTACH_MS = 200;                // door: let the servo grab its angle before moving
@@ -50,9 +52,16 @@ const uint32_t CAT_PAUSE_MS = 2000;
 const float TRAY_LOADED_G = 20;  // boot reading this far from the saved tare = tray not empty
 
 // dose programs: rotor segment lengths
-const uint32_t SHAKE_MS = 1000;      // each of the 3 loosening moves before the first weigh
-const uint32_t UNLOAD_MS = 500;      // a normal cycle backs off first...
-const uint32_t FEED_SLOW_MS = 6000;  // ...then feeds slowly
+// start of a dose: a hammer of short knocks, then a push. The fill window in the tower roof is a
+// 20 mm crescent for 9 mm kibble, so it bridges; a slow 1/1/1 shake didn't break it, knocks do (bench 24.10)
+const uint32_t START_KNOCK_MS = 300;
+const int START_KNOCKS = 4;
+const uint32_t START_PUSH_MS = 800;
+// a normal cycle rocks: slow forward, short reverse, three times, then a weigh. A pellet wedged half
+// in the roof slot sticks on forward feed alone; the reverse frees it (bench 24.10)
+const uint32_t FEED_SLOW_MS = 1500;
+const uint32_t FEED_REVERSE_MS = 400;
+const int FEED_ROCKS = 3;
 const uint32_t ROCK_BACK_MS = 1000;  // escalation 1: rocking
 const uint32_t ROCK_FWD_MS = 2000;
 const uint32_t PUSH_SLOW_MS = 4000;      // escalations 1-3 end with a slow push

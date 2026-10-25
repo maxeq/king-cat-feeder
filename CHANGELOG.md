@@ -6,6 +6,17 @@ and the firmware uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The feeder now runs fully assembled on the bench, with the earlier monolithic sketch. What that bench
+run taught (24.10) is carried over here. This event-driven firmware itself has not run on the board yet.
+
+### Changed (from the bench)
+- Door angles: closed 180, open 80. After re-seating the servo horn the door stopped 5° short of closed at 175, and opened too wide at 75. A board flashed with an earlier build still has 175 saved in NVS: the first boot logs "door: left at 175 deg", and the first close sets it right.
+- A dose starts with a hammer of short knocks (4 × forward/back 300 ms, then forward 800 ms) instead of a slow 1/1/1 shake: the fill window bridges, and only knocks break it.
+- A normal feed cycle rocks: slow forward 1.5 s, reverse 0.4 s, three times, then a weigh. A pellet wedged half in the roof slot sticks on forward feed alone.
+
+### Added
+- Console `d`: a button press (dose, cancel, or close the door) for bench runs. Unlike the real button it doesn't re-arm a latched rotor stop.
+
 ### Removed
 - The GitHub Actions workflow. The gate is local: the pre-commit hook runs `scripts/check.sh` (with the firmware build when the firmware changes), and the review agents run it too. There are no prebuilt release binaries.
 

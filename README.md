@@ -171,10 +171,12 @@ KING_HOST=<board-ip> KING_PASS=<web password> pytest test/hil --actuators  # mov
   `/cats` has a live camera tab and the light-brightness slider, next to a mockup of the planned cat profiles with sample data.
 - **Telnet** on port 23 asks for the web password, then takes one-letter commands to drive the rotor, door, light, scale and Grove by hand.
   The full list is at the top of `king_board.ino`. Serial takes the same commands with no password.
-- **Button** with the door closed runs a dose. The rotor loosens the kibble and the door opens.
+- **Button** with the door closed runs a dose. The rotor knocks the kibble loose (short forward and back jerks break the bridge over the fill window) and the door opens.
   Then the rotor feeds until the tray gains 10 g, escalating through anti-jam moves if nothing comes out.
+  It feeds in rocking cycles: slow forward, a short reverse that frees a pellet wedged in the roof slot, three times, then a weigh.
   Without a scale it falls back to a timed dose. A second press cancels. With the door open, the button closes it.
-  A dose can only be started with the button for now. The algorithm is in `src/logic/dose.cpp`.
+  The console's `d` does the same as the button, for bench runs, except that it never re-arms a latched rotor stop.
+  A dose can only be started with the button (or the console's `d`) for now. The algorithm is in `src/logic/dose.cpp`.
   Something stepping on the tray is told apart from food by how the weight moves:
   - Kibble trickles in, so a jump of more than 6 g between two readings is not food.
   - The rotor is stopped during a weigh, so a reading that creeps up then is not food either.

@@ -136,6 +136,16 @@ void Controller::apply(Cmd cmd, int arg, uint32_t now) {
     case Cmd::RawDump:
       p_.scale.rawDump();
       break;
+    case Cmd::Press:
+      // it would start a dose, but the rotor is latched and a console press doesn't re-arm it:
+      // refuse, or the dose would run with a dead rotor and end in a false "no food" alarm
+      if (!fsm_.dosing() && p_.door.closed() && p_.rotor.tripped()) {
+        log("rotor: refused, safety stop latched (send s to re-arm)");
+        break;
+      }
+      pressWanted_ = true;
+      log("console: button press");
+      break;
     case Cmd::PirSelfTest:
       p_.inputs.pirSelfTest(now);
       break;
@@ -196,8 +206,12 @@ void Controller::tick(uint32_t now) {
 
   feeder::Inputs in;
   in.now = now;
-  in.buttonPressed = p_.inputs.buttonTick(now);
-  if (in.buttonPressed) p_.rotor.clearTrip();  // pressing the button is an operator action too
+  bool button = p_.inputs.buttonTick(now);
+  if (button) p_.rotor.clearTrip();  // pressing the real button is an operator action too
+  // a console press does what the button does, except re-arming a latched rotor stop: that
+  // stays an explicit 's', so nobody clears a safety stop without looking at the feeder
+  in.buttonPressed = button || pressWanted_;
+  pressWanted_ = false;
   in.pirReady = p_.inputs.pirReady(now);
   in.pir = p_.inputs.pir();
   in.doorClosed = p_.door.closed();
