@@ -13,8 +13,12 @@ void aiRequestFrame();     // snapshot + inference; skipped if a request is alre
 void aiRequestInvoke();    // inference only (console 'v')
 void aiRequestSnapshot();  // snapshot only (console 'S')
 void aiRequestScan();      // I2C scan + raw AT+ID? (console 'g')
-bool aiBusy();             // a request is queued or running
-AiFrame aiPin();           // the loop task: the latest frame, held until aiRelease()
+// background eye: inference only, logged only when it finds something; with `image`, a face
+// (>= FACE_MIN_PCT) also takes a snapshot and publishes it as the latest frame.
+// Skipped if a request is already pending.
+void aiRequestWatch(bool image);
+bool aiBusy();    // a request is queued or running
+AiFrame aiPin();  // the loop task: the latest frame, held until aiRelease()
 void aiRelease();
 uint32_t aiStackFree();  // the i2c worker's smallest free stack, bytes
 

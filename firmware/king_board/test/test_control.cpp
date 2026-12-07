@@ -90,6 +90,7 @@ struct FakePeers : Peers {
   bool cameraOnline() override;
   bool cameraBusy() override;
   bool bootCrashed() override;
+  void eye(uint32_t& at, int& best) override;
 };
 struct FakeStore : Store {
   FakeBoard& b;
@@ -116,6 +117,8 @@ struct FakeBoard {
   float grams = 50, rate = 3;
   uint32_t nextSample = 0;
   bool camBusy = false;
+  uint32_t eyeAt = 0;  // the camera's latest inference
+  int eyeBest = 0;
   std::map<Key, int32_t> store;
   std::string logged;
   int safeCalls = 0, cutCalls = 0, scaleTicks = 0, buttonTicks = 0;
@@ -201,6 +204,10 @@ bool FakeInputs::pir() { return b.pir; }
 bool FakePeers::cameraOnline() { return b.online; }
 bool FakePeers::cameraBusy() { return b.camBusy; }
 bool FakePeers::bootCrashed() { return b.crashed; }
+void FakePeers::eye(uint32_t& at, int& best) {
+  at = b.eyeAt;
+  best = b.eyeBest;
+}
 int32_t FakeStore::load(Key k, int32_t fallback) { return b.store.count(k) ? b.store[k] : fallback; }
 void FakeStore::save(Key k, int32_t v) { b.store[k] = v; }
 void FakeLog::line(const char* text) { (b.logged += text) += "\n"; }
@@ -344,6 +351,7 @@ static void testPulseRefusedWhileDosing() {
 static void testOverrunFaultClearsForGood() {
   std::printf("control: TickOverrun holds for a while, then never comes back by itself\n");
   Rig r(1000);
+  r.send(Cmd::IndicatorOn);  // steady, not the PIR mirror it boots in
   uint32_t t0 = r.hw.now;
   r.ctl.tickTook(CONTROL_TICK_MS * 1000 + 1, t0);
   CHECK(r.ctl.status(t0).overruns == 1);
@@ -512,6 +520,55 @@ static void testRandomizedCommands() {
   }
 }
 
+static void testIndicatorMirrorsThePir() {
+  std::printf("control: the indicator mirrors the PIR until I/i, m brings it back, faults still blink\n");
+  Rig r;
+  r.run(100);
+  CHECK(r.hw.indicator == IndicatorMode::Off);
+  r.hw.pir = true;
+  r.run(20);
+  CHECK(r.hw.indicator == IndicatorMode::On);
+  r.hw.tripped = true;  // a critical fault wins over the mirror
+  r.run(20);
+  CHECK(r.hw.indicator == IndicatorMode::Blink);
+  r.hw.tripped = false;
+  r.send(Cmd::IndicatorOff);
+  r.run(20);
+  CHECK(r.hw.indicator == IndicatorMode::Off);  // PIR still on, the mirror is off
+  r.send(Cmd::IndicatorPir);
+  r.run(20);
+  CHECK(r.hw.indicator == IndicatorMode::On);
+}
+
+static void testOwnerAndFaceDoor() {
+  std::printf("control: owner survives a reboot; a face opens the door only once the owner is marked\n");
+  FakeBoard hw;
+  {
+    Controller ctl(hw.ports());
+    ctl.begin(0);
+    hw.eyeAt = 5001, hw.eyeBest = 90;
+    ctl.tick(5000);
+    CHECK(hw.door == ANG_CLOSED);  // no owner yet
+    ctl.apply(Cmd::OwnerSet, 0, 5010);
+    CHECK(hw.store[Key::Owner] == 1);
+    CHECK(ctl.status(5010).owner);
+  }
+  hw.eyeAt = 0, hw.eyeBest = 0;  // reboot: the camera starts with no inference
+  Controller ctl(hw.ports());
+  ctl.begin(0);
+  CHECK(ctl.status(0).owner);
+  CHECK(hw.logged.find("boot: owner marked") != std::string::npos);
+  ctl.tick(6000);
+  CHECK(hw.door == ANG_CLOSED);
+  hw.eyeAt = 7001, hw.eyeBest = 90;
+  ctl.tick(7010);
+  CHECK(hw.door == ANG_OPEN);
+  CHECK(has(ctl.stateWord(), State::DoorByFace));
+  ctl.apply(Cmd::OwnerForget, 0, 7020);
+  CHECK(hw.store[Key::Owner] == 0);
+  CHECK(!ctl.status(7020).owner);
+}
+
 int main() {
   testDeadlineAcrossWraps();
   testHaltDropsEveryCommand();
@@ -526,6 +583,8 @@ int main() {
   testBootRestoresAndReports();
   testDoseThroughTheController();
   testRandomizedCommands();
+  testIndicatorMirrorsThePir();
+  testOwnerAndFaceDoor();
   std::printf("\n%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
 }

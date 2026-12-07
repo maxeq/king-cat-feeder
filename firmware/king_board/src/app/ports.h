@@ -85,6 +85,7 @@ struct Peers {  // the rest of the board the fault word reports on
   virtual bool cameraOnline() = 0;
   virtual bool cameraBusy() = 0;
   virtual bool bootCrashed() = 0;
+  virtual void eye(uint32_t& at, int& best) = 0;  // the camera's latest inference: when, how sure
 
  protected:
   ~Peers() = default;

@@ -15,6 +15,9 @@ run taught (24.10) is carried over here. This event-driven firmware itself has n
 - A normal feed cycle rocks: slow forward 1.5 s, reverse 0.4 s, three times, then a weigh. A pellet wedged half in the roof slot sticks on forward feed alone.
 
 ### Added
+- Face → door, test mode (bench 15.11): the current Grove model finds faces, not whose face it is. Frames with a face (≥ 60 %) collect in the Found tab of `/cats` (at most 8, one per 15 s, kept for a day, in PSRAM). "This is me" marks the owner (`Key::Owner` in NVS; the photo stays in RAM only), and from then on any face opens the door. A door a face opened closes by itself after 20 s with no new face, no PIR and a still tray; a face, PIR or tray movement while it closes opens it again (no obstruction sensor). A dose, the button or a manual close ends that watch; auto mode's quiet-close leaves it, and after an OTA halt the quiet time starts over. New state bit `DoorByFace`. Routes `/found` and `/found/mark` (POST + `X-King`).
+- A background eye: when no camera view asks for frames, one inference every 3 s; a snapshot only when it finds a face and Found is due a frame, judged again on that picture. Empty results stay out of the log; an offline or failing camera is asked once a minute instead.
+- The indicator mirrors the PIR by default (debugging the sensor, as on the bench since 15.11). `I`/`i` set it on or off and leave the mirror, `m` brings it back; a critical fault still blinks.
 - Console `d`: a button press (dose, cancel, or close the door) for bench runs. Unlike the real button it doesn't re-arm a latched rotor stop.
 
 ### Removed

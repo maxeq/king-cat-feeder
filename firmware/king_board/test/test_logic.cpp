@@ -10,6 +10,7 @@
 #include "config.h"
 #include "logic/dose.h"
 #include "logic/feeder.h"
+#include "logic/found.h"
 #include "logic/health.h"
 
 static int failures = 0, checks = 0;
@@ -511,6 +512,11 @@ struct Bench {
   int light = 0;
   feeder::Indicator indicator = feeder::Indicator::None;
   std::string log;
+  bool owner = false;  // the camera, as the controller passes it
+  uint32_t eyeAt = 0;
+  int eyeBest = 0;
+
+  void see(int best) { eyeAt = sim.now | 1, eyeBest = best; }  // one inference, finished now
 
   feeder::Outputs tick(bool press = false, bool pir = false) {
     feeder::Inputs in;
@@ -523,6 +529,9 @@ struct Bench {
     in.scaleOk = !sim.scaleDead;
     in.grams = sim.grams;
     in.sample = sim.sample();
+    in.owner = owner;
+    in.eyeAt = eyeAt;
+    in.eyeBest = eyeBest;
     feeder::Outputs o = fsm.step(in);
     if (o.rotorUs >= 0) sim.rotorUs = o.rotorUs;
     if (o.door == feeder::Door::Open) doorClosed = false;
@@ -804,6 +813,7 @@ static void testRandomizedFsm() {
     b.sim.rate = rnd.chance(0.2f) ? 0 : rnd.uniform(0.2f, 5);
     if (rnd.chance(0.2f)) b.sim.deadFrom = (uint32_t)rnd.uniform(0, 60000);
     b.sim.now = rnd.chance(0.3f) ? 0xFFFFFFFFu - (uint32_t)rnd.uniform(0, 100000) : 0;
+    b.owner = rnd.chance(0.5f);
     uint32_t sameSince = b.sim.now, longest = 0;
     int lastUs = ROT_STOP;
     bool ok = true, pir = false;
@@ -818,8 +828,11 @@ static void testRandomizedFsm() {
       if (rnd.chance(0.002f)) pir = !pir;
       b.doorMoving = rnd.chance(0.01f);
       bool press = rnd.chance(0.0005f);
+      if (rnd.chance(0.003f)) b.see((int)rnd.uniform(0, 100));  // an inference every ~3 s
       bool wasDosing = b.fsm.dosing();
       feeder::Outputs o = b.tick(press, pir);
+      expect(!(b.fsm.dosing() && b.fsm.doorByFace()), "a face kept the door during a dose");
+      expect(b.owner || !b.fsm.doorByFace(), "a face opened the door with no owner marked");
       if (b.sim.rotorUs != lastUs) {
         lastUs = b.sim.rotorUs;
         sameSince = b.sim.now;
@@ -855,6 +868,230 @@ static void testHealthWords() {
   CHECK(faultName(-1) == nullptr && faultName(16) == nullptr);
   CHECK(CRITICAL_FAULTS & mask(Fault::DoseTimeout));
   CHECK(std::string(faultName(1)) == "ScaleLost");
+}
+
+// --- face -> door ---
+
+static Bench faceBench(uint32_t start = 0) {
+  Bench b;
+  b.sim.now = start;
+  b.fsm.setAuto(false);
+  b.owner = true;
+  b.run(3000);
+  return b;
+}
+
+static void testFaceOpensTheDoorForTheOwner() {
+  std::printf("face: a face opens the door once the owner is marked\n");
+  Bench b = faceBench();
+  b.see(FACE_MIN_PCT);
+  b.tick();
+  CHECK(!b.doorClosed);
+  CHECK(b.fsm.doorByFace());
+  CHECK(b.log.find("door: opening for the face") != std::string::npos);
+}
+
+static void testNoFaceDoorWithoutOwnerOrConfidence() {
+  std::printf("face: no owner, or a weak detection, opens nothing\n");
+  Bench b = faceBench();
+  b.owner = false;
+  b.see(95);
+  b.run(1000);
+  CHECK(b.doorClosed);
+  b.owner = true;  // the same inference again is not a new face
+  b.run(1000);
+  CHECK(b.doorClosed);
+  b.see(FACE_MIN_PCT - 1);
+  b.run(1000);
+  CHECK(b.doorClosed);
+  CHECK(!b.fsm.doorByFace());
+}
+
+static void testFaceDoorClosesWhenQuiet() {
+  std::printf("face: the door closes after the quiet time, not before\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  b.run(FACE_QUIET_CLOSE_MS - 100);
+  CHECK(!b.doorClosed);
+  b.run(200);
+  CHECK(b.doorClosed);
+  CHECK(b.log.find("door closing") != std::string::npos);
+  b.tick();  // the bench door shuts at once: the watch ends on the next tick
+  CHECK(!b.fsm.doorByFace());
+  b.run(FACE_QUIET_CLOSE_MS * 2);  // the old inference doesn't reopen it
+  CHECK(b.doorClosed);
+}
+
+static void testPresenceKeepsTheFaceDoorOpen() {
+  std::printf("face: PIR, a new face or a moving tray keep the door open\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  b.run(FACE_QUIET_CLOSE_MS * 2, true);  // PIR motion all along
+  CHECK(!b.doorClosed);
+  b.run(FACE_QUIET_CLOSE_MS - 1000);
+  b.see(70);  // the cat looks up again
+  b.run(FACE_QUIET_CLOSE_MS - 1000);
+  CHECK(!b.doorClosed);
+  b.sim.grams -= FACE_PRESENCE_G + 1;  // eating
+  b.run(FACE_QUIET_CLOSE_MS - 1000);
+  CHECK(!b.doorClosed);
+  b.sim.grams += FACE_PRESENCE_G / 2;  // scale noise is not presence
+  b.run(1100);
+  CHECK(b.doorClosed);
+}
+
+static void testButtonCloseEndsTheFaceWatch() {
+  std::printf("face: a button close ends the watch, no second close later\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  b.run(1000);
+  b.tick(true);
+  CHECK(b.doorClosed);
+  CHECK(!b.fsm.doorByFace());
+  b.log.clear();
+  b.run(FACE_QUIET_CLOSE_MS * 2);
+  CHECK(b.log.find("door closing") == std::string::npos);
+}
+
+static void testManualCloseEndsTheFaceWatch() {
+  std::printf("face: a door closed outside the FSM (console) ends the watch\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  b.run(1000);
+  b.doorClosed = true;  // console 'c': the controller closes it, the FSM only sees the result
+  b.run(FACE_DOOR_GRACE_MS + 100);
+  CHECK(!b.fsm.doorByFace());
+}
+
+static void testNoFaceDoorWhileDosing() {
+  std::printf("face: a face during a dose leaves the door shut\n");
+  Bench b = faceBench();
+  b.tick(true);
+  CHECK(b.fsm.dosing());
+  b.see(90);
+  b.run(1000);
+  CHECK(b.doorClosed);
+  CHECK(!b.fsm.doorByFace());
+}
+
+static void testFaceDoorAcrossTheWrap() {
+  std::printf("face: the quiet timer across the millis() wrap\n");
+  Bench b = faceBench(UINT32_MAX - FACE_QUIET_CLOSE_MS / 2);
+  b.see(80);
+  b.tick();
+  CHECK(!b.doorClosed);
+  b.run(FACE_QUIET_CLOSE_MS - 100);
+  CHECK(!b.doorClosed);
+  b.run(200);
+  CHECK(b.doorClosed);
+}
+
+static void testAutoQuietLeavesTheFaceDoor() {
+  std::printf("face: auto mode's quiet-close leaves a door the face opened\n");
+  Bench b = faceBench();
+  b.fsm.setAuto(true);
+  b.see(80);
+  b.tick();
+  b.run(1000, true);                  // motion
+  b.run(PIR_BLIND_MS + 3000, false);  // quiet: auto would close here
+  CHECK(!b.doorClosed);
+  CHECK(b.fsm.doorByFace());
+  b.run(FACE_QUIET_CLOSE_MS);
+  CHECK(b.doorClosed);
+}
+
+static void testOtaHaltRestartsTheQuietTime() {
+  std::printf("face: after an OTA halt the quiet time restarts, a face seen meanwhile doesn't count\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  b.run(5000, true);
+  b.fsm.abort();
+  b.sim.now += 60000;  // halted for a minute: no steps
+  b.tick();            // resume
+  CHECK(!b.doorClosed);
+  b.run(FACE_QUIET_CLOSE_MS - 200);
+  CHECK(!b.doorClosed);
+  b.run(400);
+  CHECK(b.doorClosed);
+  b.run(1000);
+  // an inference that finished while halted is not a fresh face after the resume
+  Bench c = faceBench();
+  c.see(80);
+  c.fsm.abort();
+  c.tick();
+  c.run(1000);
+  CHECK(c.doorClosed);
+  CHECK(!c.fsm.doorByFace());
+}
+
+static void testDoorReopensWhileClosing() {
+  std::printf("face: a face, PIR or tray movement while closing opens the door again\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  for (int i = 0; i < 3000 && !b.doorClosed; i++)
+    b.tick();  // up to the tick that starts the close
+  CHECK(b.doorClosed);
+  b.doorClosed = false;  // the real door takes ~1.5 s to close: still on its way
+  b.doorMoving = true;
+  b.tick(false, true);  // the cat in the doorway
+  CHECK(!b.doorClosed);
+  CHECK(b.fsm.doorByFace());
+  CHECK(b.log.find("opening again") != std::string::npos);
+  b.doorMoving = false;
+  b.run(FACE_QUIET_CLOSE_MS + 100);  // quiet again: it closes again
+  CHECK(b.doorClosed);
+}
+
+// --- the Found ring ---
+
+static void testFoundRing() {
+  std::printf("found: faces only, one per interval, newest replaces oldest, slots reused\n");
+  found::Ring r;
+  uint32_t t = 1000;
+  CHECK(r.admit(t, FACE_MIN_PCT - 1, 100) == -1);  // not a face
+  CHECK(r.admit(t, 90, FOUND_IMG_CAP + 1) == -1);  // too big for a slot
+  CHECK(r.admit(t, 90, 0) == -1);
+  CHECK(r.admit(t, 90, 100) == 0);
+  CHECK(r.admit(t + FOUND_EVERY_MS - 1, 90, 100) == -1);  // too soon
+  for (int i = 1; i < FOUND_MAX + 3; i++) {
+    t += FOUND_EVERY_MS;
+    int slot = r.admit(t, 60 + i, 100);
+    CHECK(slot >= 0 && slot < FOUND_MAX);
+    for (int k = 1; k < r.count(); k++)
+      CHECK(r.newest(k).slot != slot);  // never a slot still in use
+  }
+  CHECK(r.count() == FOUND_MAX);
+  CHECK(r.newest(0).score == 60 + FOUND_MAX + 2);  // newest first
+  CHECK(r.newest(FOUND_MAX - 1).id == 4);          // ids 1..3 were replaced
+  uint32_t id = r.newest(2).id;
+  int slot = r.newest(2).slot;
+  CHECK(r.take(id) == slot);
+  CHECK(r.take(id) == -1);
+  CHECK(r.count() == FOUND_MAX - 1);
+  t += FOUND_EVERY_MS;
+  CHECK(r.admit(t, 90, 100) == slot);  // the freed slot comes back
+}
+
+static void testFoundExpires() {
+  std::printf("found: frames leave after a day, across the millis() wrap too\n");
+  for (uint32_t start : {1000u, 0xFFFFFFFFu - FOUND_KEEP_MS / 2}) {
+    found::Ring r;
+    r.admit(start, 90, 100);
+    r.admit(start + FOUND_EVERY_MS, 90, 100);
+    r.expire(start + FOUND_KEEP_MS - 1);
+    CHECK(r.count() == 2);
+    r.expire(start + FOUND_KEEP_MS);
+    CHECK(r.count() == 1);
+    r.expire(start + FOUND_KEEP_MS + FOUND_EVERY_MS);
+    CHECK(r.count() == 0);
+    CHECK(r.due(start + FOUND_KEEP_MS + FOUND_EVERY_MS));
+  }
 }
 
 int main() {
@@ -893,6 +1130,19 @@ int main() {
   testAbortStopsAtOnce();
   testRandomizedFsm();
   testHealthWords();
+  testFaceOpensTheDoorForTheOwner();
+  testNoFaceDoorWithoutOwnerOrConfidence();
+  testFaceDoorClosesWhenQuiet();
+  testPresenceKeepsTheFaceDoorOpen();
+  testButtonCloseEndsTheFaceWatch();
+  testManualCloseEndsTheFaceWatch();
+  testNoFaceDoorWhileDosing();
+  testFaceDoorAcrossTheWrap();
+  testAutoQuietLeavesTheFaceDoor();
+  testOtaHaltRestartsTheQuietTime();
+  testDoorReopensWhileClosing();
+  testFoundRing();
+  testFoundExpires();
   std::printf("\n%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
 }

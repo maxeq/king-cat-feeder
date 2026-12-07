@@ -11,6 +11,7 @@
 //   button while dosing  -> cancel the dose
 //   button, door open    -> close the door
 //   auto mode            -> PIR motion opens the door, lights up and pulses the rotor; quiet closes
+//   owner marked, a face -> open the door; 20 s with no face, no PIR and a still tray -> close it
 //   otherwise            -> the light follows motion, unless it is set to "always on"
 namespace feeder {
 
@@ -18,6 +19,7 @@ enum class Alarm { None, NoFood, ScaleFault, SlowFlow };
 enum class Door { None, Open, Close, CloseAndRelease };
 enum class Light { None, On, Off };
 enum class Indicator { None, On, Off, Blink };
+enum class FaceDoor { Idle, Watching, Closing };  // the door a face opened: watched, then closed
 
 struct Inputs {
   uint32_t now = 0;
@@ -29,6 +31,9 @@ struct Inputs {
   bool scaleOk = false;
   float grams = 0;
   dose::Sample sample;  // fresh reading this tick, if any
+  bool owner = false;   // the owner marked a face as theirs: a face opens the door
+  uint32_t eyeAt = 0;   // when the camera finished its latest inference, 0 = never
+  int eyeBest = 0;      // that inference's best confidence, %
 };
 
 struct Outputs {
@@ -56,14 +61,22 @@ class Fsm {
   bool pirMotion() const { return pirLast_; }
   bool catOnTray() const { return dose_.catOnTray(); }
   Alarm alarm() const { return alarm_; }
+  bool doorByFace() const { return face_ != FaceDoor::Idle; }
 
  private:
   void onDoseDone(dose::Result r, Outputs& o);
+  void faceDoor(const Inputs& in, Outputs& o);
+  void faceOpen(const Inputs& in, Outputs& o, const char* why);
 
   dose::Controller dose_;
   bool auto_ = true, lightAlways_ = false, pirLast_ = false, timedDose_ = false;
   uint32_t pulseUntil_ = 0, blindUntil_ = 0, lightOffAt_ = 0;
   Alarm alarm_ = Alarm::None;
+  // face -> door: the door this opened, and the evidence that someone is still there
+  FaceDoor face_ = FaceDoor::Idle;
+  bool resync_ = false;  // after abort(): restart the quiet time, ignore what the camera saw meanwhile
+  uint32_t eyeLast_ = 0, openedAt_ = 0, presentAt_ = 0;
+  float gramsRef_ = 0;
 };
 
 const char* alarmText(Alarm a);

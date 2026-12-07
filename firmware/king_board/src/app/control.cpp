@@ -79,6 +79,11 @@ struct BoardPeers : Peers {
   bool cameraOnline() override { return aiStatus().online; }
   bool cameraBusy() override { return aiBusy(); }
   bool bootCrashed() override { return ::bootCrashed(); }
+  void eye(uint32_t& at, int& best) override {
+    AiStatus s = aiStatus();
+    at = s.eyeAt;
+    best = s.eyeBest;
+  }
 };
 
 struct BoardStore : Store {

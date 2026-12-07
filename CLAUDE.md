@@ -56,7 +56,9 @@ Web routes:
 | `/log` | the log ring |
 | `/cam` | one camera frame |
 | `/frame?since=<at>` | camera JSON for the cats page; answers `{"same":true}` if nothing is newer |
-| `/cats` | the cats-page mockup, with a live camera tab and the brightness slider |
+| `/cats` | the cats-page mockup, with a live camera tab, the brightness slider and the Found tab |
+| `/found` | Found frames (faces, newest first) and the owner mark, JSON |
+| `/found/mark?id=N&as=mine\|drop\|forget` | POST + header `X-King: 1`: mark a frame as the owner's, drop it, or forget the owner |
 | `/light?m=on\|pir` | POST + header `X-King: 1`: light always on, or on motion |
 | `/bright?v=0..100` | GET reads the brightness; POST + `X-King: 1` sets it |
 | `/version` | version, git hash and build time |

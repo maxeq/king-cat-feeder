@@ -26,6 +26,8 @@ void Controller::begin(uint32_t now) {
     log("boot: a dose was running when the board restarted; it is not resumed");
     p_.store.save(Key::DoseRunning, 0);
   }
+  owner_ = p_.store.load(Key::Owner, 0) != 0;
+  if (owner_) log("boot: owner marked, a face opens the door");
   p_.indicator.set(IndicatorMode::On);
 }
 
@@ -123,12 +125,28 @@ void Controller::apply(Cmd cmd, int arg, uint32_t now) {
       log("web: brightness %d%%", clampInt(arg, 0, 100));
       break;
     case Cmd::IndicatorOn:
+      indicatorPir_ = false;
       indicatorBase_ = IndicatorMode::On;
       log("indicator: ON");
       break;
     case Cmd::IndicatorOff:
+      indicatorPir_ = false;
       indicatorBase_ = IndicatorMode::Off;
       log("indicator: off");
+      break;
+    case Cmd::IndicatorPir:
+      indicatorPir_ = true;
+      log("indicator: mirrors the PIR");
+      break;
+    case Cmd::OwnerSet:
+      owner_ = true;
+      p_.store.save(Key::Owner, 1);
+      log("owner marked: a face now opens the door");
+      break;
+    case Cmd::OwnerForget:
+      owner_ = false;
+      p_.store.save(Key::Owner, 0);
+      log("owner forgotten: a face no longer opens the door");
       break;
     case Cmd::Tare:
       if (!busy()) p_.scale.tare();
@@ -220,6 +238,8 @@ void Controller::tick(uint32_t now) {
   in.grams = p_.scale.grams();
   in.sample.fresh = fresh;
   in.sample.grams = grams;
+  in.owner = owner_;
+  p_.peers.eye(in.eyeAt, in.eyeBest);
   applyOutputs(fsm_.step(in));
 
   bool dosing = fsm_.dosing();
@@ -234,7 +254,9 @@ void Controller::tick(uint32_t now) {
   }
   p_.servos.tick(now);
   p_.light.tick(now);
-  IndicatorMode want = (faultWord(now) & CRITICAL_FAULTS) ? IndicatorMode::Blink : indicatorBase_;
+  IndicatorMode base = indicatorBase_;
+  if (indicatorPir_) base = p_.inputs.pir() ? IndicatorMode::On : IndicatorMode::Off;
+  IndicatorMode want = (faultWord(now) & CRITICAL_FAULTS) ? IndicatorMode::Blink : base;
   if (want != indicatorShown_) p_.indicator.set(indicatorShown_ = want);
   p_.indicator.tick(now);
 }
@@ -274,6 +296,7 @@ uint16_t Controller::stateWord() {
   if (p_.light.level() > 0) st = st | State::LightOn;
   if (fsm_.pirMotion()) st = st | State::Motion;
   if (p_.peers.cameraBusy()) st = st | State::CameraBusy;
+  if (fsm_.doorByFace()) st = st | State::DoorByFace;
   return st;
 }
 
@@ -288,6 +311,7 @@ Status Controller::status(uint32_t now) {
   s.lightLevel = p_.light.level();
   s.lightMaxLevel = p_.light.maxLevel();
   s.autoMode = fsm_.autoMode();
+  s.owner = owner_;
   s.dosing = fsm_.dosing();
   s.dispensed = fsm_.dispensed();
   s.alarm = fsm_.alarm();

@@ -37,8 +37,10 @@ class Controller {
   bool halted_ = false;
   bool pressWanted_ = false;  // Cmd::Press, taken by the next tick as a button press
   bool wasDosing_ = false;
-  Deadline pulseStop_;                               // a console pulse ends here
-  Deadline overrunHold_;                             // TickOverrun stays set until here
+  Deadline pulseStop_;        // a console pulse ends here
+  Deadline overrunHold_;      // TickOverrun stays set until here
+  bool owner_ = false;        // Key::Owner
+  bool indicatorPir_ = true;  // mirror the PIR (bench 15.11: debugging the sensor), until I/i
   IndicatorMode indicatorBase_ = IndicatorMode::On;  // what the FSM and the console asked for
   IndicatorMode indicatorShown_ = IndicatorMode::On;
   uint32_t tickMaxUs_ = 0, overruns_ = 0;

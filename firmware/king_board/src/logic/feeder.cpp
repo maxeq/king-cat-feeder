@@ -25,6 +25,7 @@ void Fsm::setLightAlways(bool on, uint32_t now) {
 void Fsm::abort() {
   dose_.abort();
   pulseUntil_ = 0;
+  resync_ = true;
 }
 
 void Fsm::onDoseDone(dose::Result r, Outputs& o) {
@@ -48,6 +49,68 @@ void Fsm::onDoseDone(dose::Result r, Outputs& o) {
   }
   o.rotorUs = ROT_STOP;
   o.door = Door::Open;
+}
+
+// A face opens the door once the owner has marked one as theirs. The door it opened closes by
+// itself when every sign of someone there has been quiet for FACE_QUIET_CLOSE_MS: no new face,
+// no PIR, the tray still. While it closes, any of those signs opens it again (there is no
+// obstruction sensor: the cat lifting its head into the doorway is exactly that case).
+// A dose, a button close or a manual close ends the watch; auto mode's quiet-close leaves it.
+void Fsm::faceOpen(const Inputs& in, Outputs& o, const char* why) {
+  o.log.add("%s", why);
+  o.door = Door::Open;
+  face_ = FaceDoor::Watching;
+  openedAt_ = presentAt_ = in.now;
+  gramsRef_ = in.grams;
+}
+
+void Fsm::faceDoor(const Inputs& in, Outputs& o) {
+  bool fresh = in.eyeAt && in.eyeAt != eyeLast_;
+  eyeLast_ = in.eyeAt;
+  if (resync_) {  // back from an OTA halt: the door was released where it stood, so watch it afresh
+    resync_ = false;
+    if (face_ != FaceDoor::Idle) face_ = FaceDoor::Watching;
+    openedAt_ = presentAt_ = in.now;
+    gramsRef_ = in.grams;
+    return;
+  }
+  bool face = fresh && in.eyeBest >= FACE_MIN_PCT;
+  float moved = in.grams - gramsRef_;
+  bool present = face || (in.pirReady && in.pir) || moved > FACE_PRESENCE_G || moved < -FACE_PRESENCE_G;
+  bool otherClose = o.door == Door::Close || o.door == Door::CloseAndRelease || dose_.running();
+
+  switch (face_) {
+    case FaceDoor::Idle:
+      if (face && in.owner && in.doorClosed && !in.doorMoving && !dose_.running() && o.door == Door::None) {
+        o.log.add("camera: face %d%%, owner marked", in.eyeBest);
+        faceOpen(in, o, "door: opening for the face");
+      }
+      return;
+    case FaceDoor::Watching:
+      if (otherClose ||
+          (in.doorClosed && !in.doorMoving && elapsed(in.now, openedAt_) >= FACE_DOOR_GRACE_MS)) {
+        face_ = FaceDoor::Idle;  // someone else closed it
+        return;
+      }
+      if (present) {
+        presentAt_ = in.now;
+        gramsRef_ = in.grams;
+      }
+      if (elapsed(in.now, presentAt_) >= FACE_QUIET_CLOSE_MS) {
+        o.log.add("quiet for %lus (no face, no PIR, tray still) -> door closing",
+                  (unsigned long)(FACE_QUIET_CLOSE_MS / 1000));
+        o.door = Door::CloseAndRelease;
+        face_ = FaceDoor::Closing;
+      }
+      return;
+    case FaceDoor::Closing:
+      if (otherClose || (in.doorClosed && !in.doorMoving)) {
+        face_ = FaceDoor::Idle;  // shut, or someone else took over
+      } else if (present) {
+        faceOpen(in, o, "door: someone in the doorway while closing -> opening again");
+      }
+      return;
+  }
 }
 
 Outputs Fsm::step(const Inputs& in) {
@@ -96,6 +159,8 @@ Outputs Fsm::step(const Inputs& in) {
     o.rotorUs = ROT_FWD;
   }
 
+  faceDoor(in, o);
+
   if (blindUntil_ && due(in.now, blindUntil_)) blindUntil_ = 0;
   if (!in.pirReady || blindUntil_) return o;
 
@@ -109,6 +174,9 @@ Outputs Fsm::step(const Inputs& in) {
         o.door = Door::Open;
         pulseUntil_ = ((in.now + AUTO_PULSE_MS) | 1);
         o.rotorUs = ROT_FWD;
+      } else if (face_ != FaceDoor::Idle) {
+        o.log.add("auto: light off; the door a face opened closes after its own quiet time");
+        o.light = Light::Off;
       } else {
         o.log.add("auto: door close, light off");
         o.light = Light::Off;

@@ -12,6 +12,7 @@
 #include "../core/store.h"
 #include "../core/watchdog.h"
 #include "../app/camera.h"
+#include "../config.h"
 #include "../version.h"
 #include "pages.h"
 #include "report.h"
@@ -180,6 +181,55 @@ static void handleCam() {  // cam.html with %FRAME% (an <img> or a note), then %
   cameraRelease();
 }
 
+// the Found tab: {"owner":bool,"ownerImg":"..","items":[{"id","ago","score","img"}, newest first]}.
+// The images stream straight from their PSRAM slots, like /frame; the loop task owns them.
+static void handleFound() {
+  Status s = controlStatus();
+  if (!s.valid) return reply(503, "text/plain", "status unavailable (lock timeout)");
+  uint32_t now = millis();
+  int n = cameraFoundCount();
+  FoundFrame own = cameraOwner();
+  static char heads[FOUND_MAX][96];
+  char head[64];
+  snprintf(head, sizeof(head), "{\"owner\":%s,\"ownerImg\":\"", s.owner ? "true" : "false");
+  Part parts[3 + FOUND_MAX * 2 + 1];
+  int k = 0;
+  parts[k++] = {head, strlen(head)};
+  parts[k++] = {own.img ? own.img : "", own.len};
+  parts[k++] = {"\",\"items\":[", 11};
+  for (int i = 0; i < n; i++) {
+    FoundFrame f = cameraFound(i, now);
+    snprintf(heads[i], sizeof(heads[i]), "%s{\"id\":%lu,\"ago\":%lu,\"score\":%d,\"img\":\"", i ? "\"}," : "",
+             (unsigned long)f.id, (unsigned long)f.ageS, f.score);
+    parts[k++] = {heads[i], strlen(heads[i])};
+    parts[k++] = {f.img, f.len};
+  }
+  parts[k++] = n ? Part{"\"}]}", 4} : Part{"]}", 2};
+  reply(200, "application/json", parts, k);
+}
+
+// POST id=N&as=mine|drop, or as=forget: the owner's mark
+static void handleFoundMark() {
+  if (!fromOurPage()) return;
+  char as[8];
+  strlcpy(as, server.arg("as").c_str(), sizeof(as));
+  uint32_t id = strtoul(server.arg("id").c_str(), nullptr, 10);
+  bool forget = !strcmp(as, "forget"), mine = !strcmp(as, "mine");
+  if (!forget && !mine && strcmp(as, "drop")) return reply(400, "text/plain", "as=mine|drop|forget");
+  bool exists = false;  // the Found ring belongs to this task: it can't change before the take below
+  for (int i = 0; i < cameraFoundCount() && !exists; i++)
+    exists = cameraFound(i, 0).id == id;
+  if (!forget && !exists) return reply(404, "application/json", "{\"ok\":false}");  // a day old, or replaced
+  // the controller first: if its queue is full nothing has changed yet, and the page can retry
+  if ((forget || mine) && !controlSend(forget ? Cmd::OwnerForget : Cmd::OwnerSet))
+    return reply(503, "application/json", "{\"ok\":false,\"why\":\"busy, try again\"}");
+  if (forget)
+    cameraOwnerForget();
+  else
+    cameraFoundTake(id, mine);
+  reply(200, "application/json", "{\"ok\":true}");
+}
+
 // GET: the "on" level in %; POST v=0..100 sets it
 static void handleBright() {
   int pct = controlStatus().lightMaxLevel * 100 / 255;
@@ -239,6 +289,8 @@ void webBegin() {
   });
   route("/cats", HTTP_GET, []() { sendGz(CATS_GZ, CATS_GZ_LEN); });  // mockup with sample data
   route("/frame", HTTP_GET, handleFrame);
+  route("/found", HTTP_GET, handleFound);
+  route("/found/mark", HTTP_ANY, handleFoundMark);
   route("/cam", HTTP_GET, handleCam);
   route("/bright", HTTP_ANY, handleBright);
   route("/light", HTTP_ANY, handleLight);

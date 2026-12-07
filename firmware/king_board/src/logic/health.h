@@ -32,8 +32,9 @@ enum class State : uint16_t {
   LightOn = 1 << 6,
   Motion = 1 << 7,  // PIR
   CameraBusy = 1 << 8,
+  DoorByFace = 1 << 9,  // a face opened the door; it closes by itself when everything is quiet
 };
-const int STATE_BITS = 9;
+const int STATE_BITS = 10;
 
 constexpr uint16_t mask(Fault f) { return static_cast<uint16_t>(f); }
 constexpr uint16_t mask(State s) { return static_cast<uint16_t>(s); }

@@ -9,6 +9,6 @@ const char* faultName(int i) {
 
 const char* stateName(int i) {
   static const char* const names[16] = {"Dosing",   "DoorOpen", "DoorMoving", "ScaleTaring", "CatOnTray",
-                                        "AutoMode", "LightOn",  "Motion",     "CameraBusy"};
+                                        "AutoMode", "LightOn",  "Motion",     "CameraBusy",  "DoorByFace"};
   return i >= 0 && i < 16 ? names[i] : nullptr;
 }

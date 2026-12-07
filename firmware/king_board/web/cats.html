@@ -116,6 +116,20 @@ const state = {
      week:[58,61,55,60,49,62,38], visits:[["07:42",14],["11:15",12],["15:30",12]]},
   ],
 };
+let live = {owner:false, ownerImg:"", items:[]}, liveOk = false;   // /found from the board (test mode: a face stands in for the cat)
+async function loadFound(){
+  try { const r = await fetch("/found", {cache:"no-store"}); live = await r.json(); liveOk = true; } catch (e) { liveOk = false; }
+  if (state.tab !== "cam" && !$("#layer").innerHTML) render();
+}
+setInterval(() => { if (state.tab !== "cam") loadFound(); }, 5000);
+const ago = s => s < 60 ? "just now" : s < 3600 ? `${Math.round(s/60)} min ago` : `${Math.round(s/3600)} h ago`;
+async function mark(id, as){
+  try { await fetch(`/found/mark?id=${id}&as=${as}`, {method:"POST", headers:{"X-King":"1"}}); } catch (e) {}
+  toast(as === "mine" ? "Saved as yours. The door now opens when the camera sees a face."
+      : as === "forget" ? "Forgotten. The door no longer opens by face." : "Removed from Found.");
+  if (as === "mine") state.tab = "mine";
+  loadFound();
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -124,6 +138,23 @@ function strip(photos, total){
   return `<div class="strip">${shown}<div class="more">+${Math.max(0,total-3)}</div></div>`;
 }
 function renderFound(){
+  let h = `<div class="section-label">Seen by the camera</div>
+    <div class="meta" style="padding:0 4px 8px">Test mode: the current model finds faces, not whose face it is. Mark one as yours and the door will open for any face it sees.</div>`;
+  h += live.items.length ? live.items.map(f => `
+    <div class="card">
+      <img class="live" src="data:image/jpeg;base64,${f.img}" alt="face frame">
+      <div class="row">
+        <div><div class="name">Face <span class="chip chip-new">${f.score}%</span></div>
+        <div class="meta">${ago(f.ago)}</div></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost" data-mark="${f.id}" data-as="drop">Not me</button>
+          <button class="btn btn-accent" data-mark="${f.id}" data-as="mine">This is me</button>
+        </div>
+      </div>
+    </div>`).join("") : `<div class="card empty">${liveOk ? "Nothing yet. Look into the camera for a few seconds; frames with a face show up here. They are kept for a day." : "Loading…"}</div>`;
+  return h;
+}
+function renderFoundDemo(){
   const fresh = state.groups.filter(g => g.status === "new");
   const strangers = state.cats.filter(c => c.role === "stranger");
   let h = `<div class="section-label">Waiting for you</div>`;
@@ -146,6 +177,17 @@ function renderFound(){
   return h;
 }
 function renderMine(){
+  const me = live.owner ? `
+    <div class="card">
+      <div class="profile">${live.ownerImg ? `<img class="avatar" src="data:image/jpeg;base64,${live.ownerImg}" alt="">` : `<div class="avatar" style="background:var(--sunk)"></div>`}
+        <div><div class="name">Me (test) <span class="chip chip-own">mine</span></div>
+        <div class="meta">The door opens when the camera sees a face</div></div></div>
+      <button class="btn btn-ghost" data-mark="0" data-as="forget">Forget</button>
+    </div>
+    <div class="section-label">Sample data</div>` : "";
+  return me + renderMineDemo();
+}
+function renderMineDemo(){
   const own = state.cats.filter(c => c.role === "own");
   if (!own.length) return `<div class="card empty">No cats yet. Label a cat in the Found tab.</div>`;
   const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -217,7 +259,7 @@ async function camLoop(){
   if (state.tab === "cam") { updateCam(); setTimeout(camLoop, 500); }
 }
 function render(){
-  const n = state.groups.filter(g => g.status === "new").length;
+  const n = live.items.length;
   $("#new-count").textContent = n; $("#new-count").hidden = !n;
   $("#tab-found").setAttribute("aria-selected", state.tab === "found");
   $("#tab-mine").setAttribute("aria-selected", state.tab === "mine");
@@ -281,11 +323,12 @@ function toast(msg){
 }
 document.addEventListener("click", e => {
   const l = e.target.closest("[data-label]"); if (l) openSheet(state.groups.find(g => g.id === l.dataset.label));
+  const m = e.target.closest("[data-mark]"); if (m) mark(m.dataset.mark, m.dataset.as);
   const n = e.target.closest("[data-norm]"); if (n) toast("In the working version: the same ±5 g step as when labeling.");
 });
 $("#tab-found").onclick = () => { state.tab = "found"; render(); };
 $("#tab-mine").onclick  = () => { state.tab = "mine";  render(); };
 $("#tab-cam").onclick   = () => { state.tab = "cam";   render(); camLoop(); };
-render();
+render(); loadFound();
 </script>
 </body></html>

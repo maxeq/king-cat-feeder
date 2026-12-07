@@ -1,5 +1,9 @@
 # King Cat feeder
 
+[![I built a feeder that recognizes my cat's face: 3 months in 2 minutes](https://img.youtube.com/vi/9GEyEji22ZU/maxresdefault.jpg)](https://www.youtube.com/watch?v=9GEyEji22ZU)
+
+*The feeder in action, from the build to the first face at the door (YouTube, 2 min).*
+
 
 Firmware for a cat feeder that is meant to recognise one cat by its face, without a collar or RFID tag:
 only that cat gets the door opened, the kibble is dosed by weight, and the scale tracks what was eaten.
@@ -90,7 +94,7 @@ The definitions are in `src/logic/health.h`. Bits are append-only, so a bit is n
 | 10 | `DoseTimeout`: the last dose timed out: food came, but too slowly | yes |
 
 The indicator blinks while any critical bit is set.
-The state word holds `Dosing`, `DoorOpen`, `DoorMoving`, `ScaleTaring`, `CatOnTray`, `AutoMode`, `LightOn`, `Motion` and `CameraBusy`.
+The state word holds `Dosing`, `DoorOpen`, `DoorMoving`, `ScaleTaring`, `CatOnTray`, `AutoMode`, `LightOn`, `Motion`, `CameraBusy` and `DoorByFace`.
 `/health` also reports the resource margins: the slowest control tick since boot and how many ticks overran, free heap and its largest block, free PSRAM, each task's smallest free stack, log lines lost and lock timeouts, plus the uptime, the last reset reason, and how many warnings and errors the log has recorded.
 Every log line goes through one module (`src/core/log.*`), so it reaches the web log and telnet, not only USB; failures are marked `! ` (warning) or `!! ` (error).
 
@@ -169,6 +173,7 @@ KING_HOST=<board-ip> KING_PASS=<web password> pytest test/hil --actuators  # mov
 
 - **Web UI** at `http://<board-ip>/`. It shows live status and the log, plus a single-frame camera page at `/cam`.
   `/cats` has a live camera tab and the light-brightness slider, next to a mockup of the planned cat profiles with sample data.
+  Its Found tab shows the frames in which the camera saw a face; "This is me" marks the owner, and from then on a face opens the door (test mode: the model doesn't tell faces apart yet). The door closes by itself after 20 s of quiet.
 - **Telnet** on port 23 asks for the web password, then takes one-letter commands to drive the rotor, door, light, scale and Grove by hand.
   The full list is at the top of `king_board.ino`. Serial takes the same commands with no password.
 - **Button** with the door closed runs a dose. The rotor knocks the kibble loose (short forward and back jerks break the bridge over the fill window) and the door opens.

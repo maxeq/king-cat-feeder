@@ -4,7 +4,7 @@
 #include "worker.h"
 
 static const int N = (int)Key::Count;
-static const char* const NAMES[N] = {"door", "tare", "light", "bootfail", "lightall", "dosing"};
+static const char* const NAMES[N] = {"door", "tare", "light", "bootfail", "lightall", "dosing", "owner"};
 
 static Preferences prefs;  // setup, then the nvs worker only
 static std::atomic<int32_t> value[N];

@@ -146,6 +146,9 @@ static void command(char ch) {
     case 'i':
       send(Cmd::IndicatorOff);
       break;
+    case 'm':
+      send(Cmd::IndicatorPir);
+      break;
     case 'w':
       if (s.scaleOk)
         sayf("weight: %.1f g", s.grams);

@@ -46,6 +46,10 @@ static int front = -1;   // the buffer with the latest frame, guarded by resultL
 static int pinned = -1;  // the buffer a reader is streaming, guarded by resultLock
 static std::atomic<uint32_t> latestAt{0};
 static std::atomic<bool> latestOnline{false};
+// the latest inference, any job, in one word so the control tick reads it without a lock:
+// bits 7..31 = millis() when it finished (bit 7 forced on, so 0 still means never: 256 ms steps),
+// bits 0..6 = best %
+static std::atomic<uint32_t> eye{0};
 
 AiFrame aiPin() {
   AiFrame f;
@@ -65,7 +69,10 @@ void aiRelease() {
   if (lock) pinned = -1;  // on a timeout the worker just has one buffer fewer to pick from
 }
 
-AiStatus aiStatus() { return {latestAt, latestOnline}; }
+AiStatus aiStatus() {
+  uint32_t e = eye;
+  return {latestAt, latestOnline, e & ~0x7Fu, (int)(e & 0x7Fu)};
+}
 
 bool aiBusy() { return queued > 0; }
 
@@ -252,8 +259,9 @@ static size_t aiSample(int b, uint32_t ms) {
   return len;
 }
 
-// inference on the current frame; fills r, logs, false if Grove didn't answer
-static bool invoke(AiResult& r) {
+// inference on the current frame; fills r, logs (quiet: only when something was found),
+// false if Grove didn't answer
+static bool invoke(AiResult& r, bool quiet = false) {
   r.count = 0;
   r.best = 0;
   if (!aiPresent()) {
@@ -298,7 +306,8 @@ static bool invoke(AiResult& r) {
     if (n < sizeof(r.verdict))
       n += (size_t)snprintf(r.verdict + n, sizeof(r.verdict) - n, "class[cls %d %d%%] ", c.target, c.score);
   if (!r.verdict[0]) strlcpy(r.verdict, "empty (nothing detected)", sizeof(r.verdict));
-  sayf("AI (%lums): %s", (unsigned long)(millis() - t0), r.verdict);
+  if (!quiet || r.count) sayf("AI (%lums): %s", (unsigned long)(millis() - t0), r.verdict);
+  eye = ((millis() | 0x80u) & ~0x7Fu) | (uint32_t)min(max(r.best, 0), 100);
   return true;
 }
 
@@ -347,11 +356,28 @@ static void snapshotJob(int) {
   queued--;
 }
 
+static void watchJob(int image) {  // background eye: see aiRequestWatch()
+  uint32_t t0 = millis();
+  AiResult r;
+  bool ok = invoke(r, true);
+  if (ok && image && r.best >= FACE_MIN_PCT) {
+    // a face: take the picture, then judge that picture again, as frameJob does, so a Found
+    // frame and its score come from the same moment (the cat may have left in between)
+    int b = freeBuffer();
+    size_t len = b >= 0 ? aiSample(b, AI_FRAME_TIMEOUT_MS) : 0;
+    ok = invoke(r, true);
+    finish(r, b, len, ok, t0);
+  } else {
+    setOnline(r.online);
+  }
+  queued--;
+}
+
 static void scanJob(int);
 
-static void request(Worker::Job job, const char* what) {
+static void request(Worker::Job job, const char* what, int arg = 0) {
   queued++;
-  if (i2c.post(job)) return;
+  if (i2c.post(job, arg)) return;
   queued--;
   warnf("AI: queue full, %s dropped", what);
 }
@@ -362,6 +388,9 @@ void aiRequestFrame() {
 void aiRequestInvoke() { request(invokeJob, "inference"); }
 void aiRequestSnapshot() { request(snapshotJob, "snapshot"); }
 void aiRequestScan() { request(scanJob, "scan"); }
+void aiRequestWatch(bool image) {
+  if (!aiBusy()) request(watchJob, "watch", image ? 1 : 0);
+}
 
 // scan both SDA/SCL orders, then ping Grove with AT+ID?
 static void scanJob(int) {

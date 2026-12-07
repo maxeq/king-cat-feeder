@@ -102,6 +102,23 @@ const uint32_t INDICATOR_BLINK_MS = 400;  // each phase
 const uint32_t AI_FRAME_TIMEOUT_MS = 4000;  // one base64 jpeg at 50 kHz takes seconds
 const uint32_t AI_RAW_TIMEOUT_MS = 3000;    // debug: raw AT reply
 const uint32_t AI_SCAN_HZ = 100000;         // console 'g': the bus scan
+const uint32_t EYE_PERIOD_MS = 3000;        // background inference when no camera view is asking for frames
+const uint32_t EYE_BACKOFF_MS = 60000;      // ...this rarely while the camera is offline or failing, so a
+                                            // missing Grove doesn't flood the log
+const int EYE_FAILS_TO_BACK_OFF = 2;        // watches in a row with no result
+
+// face -> door, test mode (bench 15.11): the current model finds faces, not whose face it is.
+// The owner marks a Found frame as theirs, and from then on any face opens the door.
+const int FACE_MIN_PCT = 60;                 // a detection this sure counts as a face
+const uint32_t FACE_QUIET_CLOSE_MS = 20000;  // a door a face opened closes after this long with no face,
+                                             // no PIR and a still tray
+const float FACE_PRESENCE_G = 2.0f;          // the tray moving this much counts as someone there
+const uint32_t FACE_DOOR_GRACE_MS = 3000;    // a door still closed this long after the face opened it was
+                                             // closed by someone else: stop watching it
+const int FOUND_MAX = 8;                     // frames with a face kept for the Found tab
+const uint32_t FOUND_EVERY_MS = 15000;       // at most one new Found frame this often
+const uint32_t FOUND_KEEP_MS = 86400000;     // each one is kept for a day
+const uint32_t FOUND_IMG_CAP = 32000;        // base64 bytes per Found frame; a bigger frame is skipped
 
 // system
 const uint32_t CONTROL_TICK_MS = 10;

@@ -24,6 +24,9 @@ enum class Cmd : uint8_t {
   LightPct,  // pct: arg = 0..100
   IndicatorOn,
   IndicatorOff,
+  IndicatorPir,  // the indicator mirrors the PIR (debugging the sensor); On/Off leave this mode
+  OwnerSet,      // the owner marked a face as theirs: from now on a face opens the door
+  OwnerForget,
   Tare,
   RawDump,
   PirSelfTest,
@@ -39,6 +42,7 @@ struct Status {
   bool doorClosed = true;
   int lightLevel = 0, lightMaxLevel = 0;  // 0..255
   bool autoMode = false;
+  bool owner = false;  // a face opens the door
   bool dosing = false;
   float dispensed = 0;
   feeder::Alarm alarm = feeder::Alarm::None;
