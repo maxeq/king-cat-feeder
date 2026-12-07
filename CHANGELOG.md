@@ -20,6 +20,12 @@ run taught (24.10) is carried over here. This event-driven firmware itself has n
 - The indicator mirrors the PIR by default (debugging the sensor, as on the bench since 15.11). `I`/`i` set it on or off and leave the mirror, `m` brings it back; a critical fault still blinks.
 - Console `d`: a button press (dose, cancel, or close the door) for bench runs. Unlike the real button it doesn't re-arm a latched rotor stop.
 
+### Fixed (first run on the board)
+- Boot hung in `servosBegin()`: ESP32Servo 3.2.1 puts a servo on MCPWM on the S3, then `checkFrequencyForSideEffects()` loops over `timerCount[-1]` (out of bounds; whether it ends depends on the memory layout). Pinned ESP32Servo 6.0.0, which returns early for MCPWM. On the S3 the servos run on MCPWM, not LEDC; the light keeps LEDC channel 4.
+
+### Changed (bench 07.12)
+- Door open angle 80 → 60: at 80 the door opened about 30° short. Closed stays 180.
+
 ### Removed
 - The GitHub Actions workflow. The gate is local: the pre-commit hook runs `scripts/check.sh` (with the firmware build when the firmware changes), and the review agents run it too. There are no prebuilt release binaries.
 

@@ -21,8 +21,9 @@ const int ROT_STOP = 1500, ROT_FWD = 1700, ROT_BACK = 1300;
 const int ROT_FWD_SLOW = 1600;                      // slower feed jams less
 const int SERVO_MIN_US = 500, SERVO_MAX_US = 2500;  // pulse range for both servos
 // servo is upside down, so closed > open. Bench 24.10, after re-seating the horn: at 175 the door
-// stopped 5 deg short of closed, and open at 75 was too wide
-const int ANG_CLOSED = 180, ANG_OPEN = 80;
+// stopped 5 deg short of closed, and open at 75 was too wide. Bench 07.12: 80 opened about 30 deg
+// short (the horn likely slipped on the splines during reboots with the servo powered); 60 is open
+const int ANG_CLOSED = 180, ANG_OPEN = 60;
 const int ANG_NUDGE_MIN = 40, ANG_NUDGE_MAX = 180;  // console calibration nudges stay in here
 const uint32_t STEP_MS = 15;                        // door: one degree per step
 const uint32_t DOOR_ATTACH_MS = 200;                // door: let the servo grab its angle before moving

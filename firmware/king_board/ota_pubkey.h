@@ -6,8 +6,8 @@
 
 static const char OTA_PUBKEY_PEM[] =
     "-----BEGIN PUBLIC KEY-----\n"
-    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8BPxupp7bb3ABOI+CPrRQbmrTI/M\n"
-    "p3t61PEsGDwwl9figZ3bVoy6QqT7LptV2+2XuWJSdiAhur5gUk4tMqlJwg==\n"
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEodA6B5K6HBTMCg2d8HbL7RR7ECpv\n"
+    "KoS459gZFvwoOeEPFyoiZgy3QOpT8dNSiQqnLGRA9huymi1+vizR86xRcQ==\n"
     "-----END PUBLIC KEY-----\n";
 static const uint8_t* const OTA_PUBKEY = (const uint8_t*)OTA_PUBKEY_PEM;
 static const size_t OTA_PUBKEY_LEN = sizeof(OTA_PUBKEY_PEM);  // with the NUL: mbedtls parses PEM as a C string
