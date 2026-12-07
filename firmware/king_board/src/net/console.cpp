@@ -132,11 +132,16 @@ static void command(char ch) {
       send(Cmd::LightOff);
       break;
     case 'p':
-      say(s.pir ? "PIR now: MOTION" : "PIR now: quiet");
+      say(s.pirNoisy ? "PIR now: NOISY, ignored (check its power and cable, then P)"
+          : s.pir    ? "PIR now: MOTION"
+                     : "PIR now: quiet");
       break;
     case 'd':
       send(Cmd::Press);
       break;  // the button: dose, cancel, or close the door
+    case 'P':
+      send(Cmd::PirRearm);
+      break;
     case 'T':
       send(Cmd::PirSelfTest);
       break;

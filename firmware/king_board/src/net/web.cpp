@@ -103,9 +103,12 @@ static void handleStatus() {
       out, sizeof(out),
       "WEIGHT: %s\nPIR: %s\nDOOR: %s (%d deg)\nLIGHT: %d%%\nAUTO: %s%s%s\nFAULTS: 0x%04X %s\nSTATE: 0x%04X "
       "%s\nRESET: %s\nFW: " FW_VERSION " (" FW_GIT ")",
-      weight, s.pir ? "MOTION" : "quiet", s.doorClosed ? "closed" : "OPEN", s.doorAngle,
-      s.lightLevel * 100 / 255, s.autoMode ? "ON" : "off", dosing, alarm, faults, fnames, s.states, snames,
-      resetReason());
+      weight,
+      s.pirNoisy ? "NOISY, ignored: check its power and cable, then console P"
+      : s.pir    ? "MOTION"
+                 : "quiet",
+      s.doorClosed ? "closed" : "OPEN", s.doorAngle, s.lightLevel * 100 / 255, s.autoMode ? "ON" : "off",
+      dosing, alarm, faults, fnames, s.states, snames, resetReason());
   reply(200, "text/plain; charset=utf-8", out);
 }
 

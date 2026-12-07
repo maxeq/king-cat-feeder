@@ -92,6 +92,7 @@ The definitions are in `src/logic/health.h`. Bits are append-only, so a bit is n
 | 8 | `BootCrashed`: the last reset was a crash or a watchdog | |
 | 9 | `TickOverrun`: a control tick overran its 10 ms slot in the last 10 s | yes |
 | 10 | `DoseTimeout`: the last dose timed out: food came, but too slowly | yes |
+| 11 | `PirNoisy`: the PIR line flipped faster than a sensor can (unpowered or a bad cable); the PIR is ignored until the console `P` | yes |
 
 The indicator blinks while any critical bit is set.
 The state word holds `Dosing`, `DoorOpen`, `DoorMoving`, `ScaleTaring`, `CatOnTray`, `AutoMode`, `LightOn`, `Motion`, `CameraBusy` and `DoorByFace`.

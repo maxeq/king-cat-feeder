@@ -281,9 +281,10 @@ static void testHaltDropsEveryCommand() {
   r.ctl.halt();
   CHECK(r.hw.safeCalls == 1 && r.hw.cutCalls == 1);
   int before = r.hw.actuatorCalls;
-  const Cmd all[] = {Cmd::AutoOn,      Cmd::RotorFwd,  Cmd::RotorBack, Cmd::RotorPulse,  Cmd::DoorOpen,
-                     Cmd::DoorClose,   Cmd::DoorNudge, Cmd::LightOn,   Cmd::LightAlways, Cmd::LightPct,
-                     Cmd::IndicatorOn, Cmd::RotorStop, Cmd::Tare,      Cmd::PirSelfTest, Cmd::Press};
+  const Cmd all[] = {Cmd::AutoOn,      Cmd::RotorFwd,    Cmd::RotorBack,   Cmd::RotorPulse,
+                     Cmd::DoorOpen,    Cmd::DoorClose,   Cmd::DoorNudge,   Cmd::LightOn,
+                     Cmd::LightAlways, Cmd::LightPct,    Cmd::IndicatorOn, Cmd::RotorStop,
+                     Cmd::Tare,        Cmd::PirSelfTest, Cmd::Press,       Cmd::PirRearm};
   for (Cmd c : all)
     r.send(c, 500);
   r.hw.buttonOnce = true;
@@ -540,6 +541,32 @@ static void testIndicatorMirrorsThePir() {
   CHECK(r.hw.indicator == IndicatorMode::On);
 }
 
+static void testNoisyPirFaultAndRearm() {
+  std::printf("control: a noisy PIR raises PirNoisy, blinks, reads quiet; P re-arms it\n");
+  Rig r;
+  r.run(100);
+  for (int i = 0; i < 100; i++) {  // the line flips every tick
+    r.hw.pir = !r.hw.pir;
+    r.tick();
+  }
+  CHECK(has(r.ctl.faultWord(r.hw.now), Fault::PirNoisy));
+  Status s = r.ctl.status(r.hw.now);
+  CHECK(s.pirNoisy && !s.pir);
+  CHECK(r.hw.indicator == IndicatorMode::Blink);  // critical: someone has to look at it
+  CHECK(r.hw.logged.find("PIR NOISY") != std::string::npos);
+  r.hw.pir = false;
+  r.run(5000);
+  CHECK(has(r.ctl.faultWord(r.hw.now), Fault::PirNoisy));  // no retry on its own
+  r.send(Cmd::PirRearm);
+  r.run(20);
+  CHECK(!has(r.ctl.faultWord(r.hw.now), Fault::PirNoisy));
+  CHECK(!r.ctl.status(r.hw.now).pirNoisy);
+  CHECK(r.hw.indicator == IndicatorMode::Off);  // back to mirroring a quiet PIR
+  r.hw.pir = true;
+  r.run(20);
+  CHECK(r.ctl.status(r.hw.now).pir);
+}
+
 static void testOwnerAndFaceDoor() {
   std::printf("control: owner survives a reboot; a face opens the door only once the owner is marked\n");
   FakeBoard hw;
@@ -585,6 +612,7 @@ int main() {
   testRandomizedCommands();
   testIndicatorMirrorsThePir();
   testOwnerAndFaceDoor();
+  testNoisyPirFaultAndRearm();
   std::printf("\n%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
 }

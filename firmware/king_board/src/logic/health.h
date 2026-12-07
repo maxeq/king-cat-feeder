@@ -19,8 +19,9 @@ enum class Fault : uint16_t {
   BootCrashed = 1 << 8,   // the last reset was a crash or a watchdog
   TickOverrun = 1 << 9,   // a control tick took longer than its 10 ms slot (recently)
   DoseTimeout = 1 << 10,  // the last dose timed out: food came, but too slowly
+  PirNoisy = 1 << 11,     // the PIR line flips faster than a sensor can: ignored until re-armed
 };
-const int FAULT_BITS = 11;  // bits in use; faultName() names each one
+const int FAULT_BITS = 12;  // bits in use; faultName() names each one
 
 enum class State : uint16_t {
   Dosing = 1 << 0,
@@ -46,7 +47,8 @@ constexpr bool has(uint16_t bits, State s) { return bits & mask(s); }
 
 // faults that need a person: the indicator blinks while any of these is set
 constexpr uint16_t CRITICAL_FAULTS = Fault::ScaleLost | Fault::RotorTripped | Fault::NoFood |
-                                     Fault::DoseScaleFault | Fault::TickOverrun | Fault::DoseTimeout;
+                                     Fault::DoseScaleFault | Fault::TickOverrun | Fault::DoseTimeout |
+                                     Fault::PirNoisy;
 
 const char* faultName(int bitIndex);  // "ScaleLost", or nullptr for an unused bit
 const char* stateName(int bitIndex);

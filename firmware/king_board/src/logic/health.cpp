@@ -3,7 +3,7 @@
 const char* faultName(int i) {
   static const char* const names[16] = {"ScaleMissing", "ScaleLost",      "RotorTripped", "GroveOffline",
                                         "NoFood",       "DoseScaleFault", "WifiDown",     "Halted",
-                                        "BootCrashed",  "TickOverrun",    "DoseTimeout"};
+                                        "BootCrashed",  "TickOverrun",    "DoseTimeout",  "PirNoisy"};
   return i >= 0 && i < 16 ? names[i] : nullptr;
 }
 

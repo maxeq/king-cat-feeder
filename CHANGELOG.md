@@ -26,6 +26,9 @@ run taught (24.10) is carried over here. This event-driven firmware itself has n
 ### Changed (bench 07.12)
 - Door open angle 80 → 60: at 80 the door opened about 30° short. Closed stays 180.
 
+### Added (bench 07.12)
+- A PIR guard (`src/logic/pir_guard.h`), latched like a circuit breaker. 20 edges within 2 s mean a floating or noisy line (a real HC-SR501 switches at most about once in 2 s): on the bench the module lost its power, and the input flipped ~100 times a second, which kept the light on, flooded the log and would have kept a face-opened door open. The guard logs one `!!! PIR NOISY` line, raises the new critical fault `PirNoisy` (the indicator blinks), and the PIR reads quiet until a person checks it and sends the console `P` (or the board reboots). No automatic retry. Edges while the rotor blinds the PIR don't count. `/status` shows `PIR: NOISY, ignored`.
+
 ### Removed
 - The GitHub Actions workflow. The gate is local: the pre-commit hook runs `scripts/check.sh` (with the firmware build when the firmware changes), and the review agents run it too. There are no prebuilt release binaries.
 

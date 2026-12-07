@@ -167,6 +167,14 @@ void Controller::apply(Cmd cmd, int arg, uint32_t now) {
     case Cmd::PirSelfTest:
       p_.inputs.pirSelfTest(now);
       break;
+    case Cmd::PirRearm:
+      if (fsm_.pirNoisy()) {
+        fsm_.pirRearm();
+        log("PIR: re-armed by hand, reading it again");
+      } else {
+        log("PIR: not tripped, nothing to re-arm");
+      }
+      break;
   }
 }
 
@@ -282,6 +290,7 @@ uint16_t Controller::faultWord(uint32_t now) {
   if (halted_) f = f | Fault::Halted;
   if (p_.peers.bootCrashed()) f = f | Fault::BootCrashed;
   if (overrunHold_.running(now)) f = f | Fault::TickOverrun;
+  if (fsm_.pirNoisy()) f = f | Fault::PirNoisy;
   return f;
 }
 
@@ -306,6 +315,7 @@ Status Controller::status(uint32_t now) {
   s.scaleOk = p_.scale.ok();
   s.grams = p_.scale.grams();
   s.pir = fsm_.pirMotion();
+  s.pirNoisy = fsm_.pirNoisy();
   s.doorAngle = p_.door.angle();
   s.doorClosed = p_.door.closed();
   s.lightLevel = p_.light.level();

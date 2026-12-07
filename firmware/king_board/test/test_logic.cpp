@@ -1050,6 +1050,161 @@ static void testDoorReopensWhileClosing() {
 
 // --- the Found ring ---
 
+// --- the PIR guard: a line that flips faster than a sensor can is latched off ---
+
+static int countOf(const std::string& s, const char* what) {
+  int n = 0;
+  for (size_t at = s.find(what); at != std::string::npos; at = s.find(what, at + 1))
+    n++;
+  return n;
+}
+
+static void testNoisyPirLatchesUntilRearmed() {
+  std::printf("pir guard: a floating line trips once, stays off, and only P brings it back\n");
+  Bench b;
+  b.fsm.setAuto(false);
+  b.run(3000);
+  for (int i = 0; i < 1000; i++)  // 10 s of a line flipping every tick (unpowered sensor, 07.12)
+    b.tick(false, i % 2);
+  CHECK(b.fsm.pirNoisy());
+  CHECK(countOf(b.log, "PIR NOISY") == 1);                 // one line, not one per edge
+  CHECK(countOf(b.log, "PIR: MOTION") < PIR_NOISY_EDGES);  // the flood stops at the trip
+  CHECK(!b.fsm.pirMotion());
+  b.run(MOTION_LIGHT_MS + 1000);
+  CHECK(b.light == 0);  // the motion light no longer follows the noise
+  b.run(60000, true);   // still latched a minute later, whatever the line does
+  CHECK(b.fsm.pirNoisy() && b.light == 0);
+  b.fsm.pirRearm();  // a person fixed the cable
+  b.run(1000, false);
+  b.tick(false, true);  // one real detection
+  CHECK(!b.fsm.pirNoisy() && b.fsm.pirMotion() && b.light > 0);
+}
+
+static void testRealPirNeverTrips() {
+  std::printf("pir guard: a sensor warming up (~4 flips/s) or a cat walking by never trips it\n");
+  Bench b;
+  b.fsm.setAuto(false);
+  b.run(3000);
+  for (int i = 0; i < 240; i++)  // a minute of warm-up chatter, a flip every 250 ms
+    b.run(250, i % 2);
+  b.run(5000, true);  // then a cat, held for seconds as the HC-SR501 does
+  b.run(5000, false);
+  CHECK(!b.fsm.pirNoisy());
+  CHECK(countOf(b.log, "PIR NOISY") == 0);
+}
+
+static void testRotorVibrationIsNotNoise() {
+  std::printf("pir guard: flicker while the rotor runs (PIR blind) doesn't count\n");
+  Bench b;
+  b.fsm.setAuto(false);
+  b.sim.rate = 0.3f;  // a long dose
+  b.run(3000);
+  b.tick(true);
+  for (int i = 0; i < 500; i++)
+    b.tick(false, i % 2);  // fast flicker, all inside the blind time
+  CHECK(b.fsm.dosing());
+  CHECK(!b.fsm.pirNoisy());
+}
+
+static void testNoisyPirLetsTheFaceDoorClose() {
+  std::printf("pir guard: with a dead PIR the face-opened door still closes when quiet\n");
+  Bench b = faceBench();
+  b.see(80);
+  b.tick();
+  CHECK(!b.doorClosed);
+  for (uint32_t t = 0; t < FACE_QUIET_CLOSE_MS + 2000; t += CONTROL_TICK_MS)
+    b.tick(false, (t / CONTROL_TICK_MS) % 2);
+  CHECK(b.fsm.pirNoisy());
+  CHECK(b.doorClosed);
+}
+
+static void testPirGuardAfterWeeksOfQuiet() {
+  std::printf("pir guard: after 25+ days of quiet, normal visits never add up to a trip\n");
+  const uint32_t gaps[] = {0x80000000u + 1000, 0xFFFFFFFFu - 500, 0xFFFFFFFFu - 1000};
+  for (uint32_t gap : gaps) {
+    PirGuard g;
+    uint32_t now = 1000;
+    g.step(true, now, true);  // a cat leaves...
+    now += gap;               // ...and nothing for weeks (the owner away)
+    bool level = true, tripped = false;
+    for (int i = 0; i < 200; i++) {  // then a visit every 10 minutes
+      level = !level;
+      tripped |= g.step(level, now, true);
+      now += 10 * 60 * 1000;
+    }
+    CHECK(!tripped && !g.noisy());
+  }
+}
+
+static void testPirGuardAcrossAFullMillisLap() {
+  std::printf("pir guard: 19 old edges don't look recent once millis() laps them (49.7 days)\n");
+  for (int d = -3000; d <= 3000; d += 50) {
+    PirGuard g;
+    uint32_t first = 123456, now = first;
+    bool level = false;
+    for (int i = 0; i < PIR_NOISY_EDGES - 1; i++) {  // a cat's busy minute: 19 counted edges
+      level = !level;
+      g.step(level, now, true);
+      now += 250;
+    }
+    g.step(level, now + 3000, true);  // ticks go on with no edge (one stands in for billions)
+    now = first + (uint32_t)d;        // first + 2^32 + d: the clock has lapped the old stamps
+    CHECK(!g.step(!level, now, true));
+    CHECK(!g.noisy());
+  }
+}
+
+static void testPirGuardBurstAcrossAWindow() {
+  std::printf("pir guard: a burst that straddles where a fixed window would end still trips\n");
+  PirGuard g;
+  uint32_t now = 0;
+  bool level = false, tripped = false;
+  g.step(true, now, true);  // a lone edge long before
+  level = true;
+  now = PIR_NOISY_WINDOW_MS - 10;
+  for (int i = 0; i < PIR_NOISY_EDGES; i++) {  // 20 edges 1 ms apart, across the old boundary
+    level = !level;
+    tripped |= g.step(level, now++, true);
+  }
+  CHECK(tripped);
+}
+
+static void testAutoPulseStopsAtTheTrip() {
+  std::printf("pir guard: the auto rotor pulse a floating line started stops at the trip\n");
+  Bench b;
+  b.fsm.setAuto(true);
+  b.run(3000);
+  int i = 0;
+  while (!b.fsm.pirNoisy() && i < 1000)
+    b.tick(false, ++i % 2);
+  CHECK(b.fsm.pirNoisy());
+  CHECK(b.sim.rotorUs == ROT_STOP);
+  b.run(100, false);
+  CHECK(b.sim.rotorUs == ROT_STOP);
+}
+
+static void testPirGuardRates() {
+  const int RUNS = 2000;
+  std::printf("pir guard: %d random flip periods and starts: trips iff %d edges fit the window\n", RUNS,
+              PIR_NOISY_EDGES);
+  Lcg rnd(7);
+  for (int run = 0; run < RUNS; run++) {
+    uint32_t period = (uint32_t)rnd.uniform(1, 400);  // ms between flips
+    uint32_t now = rnd.next();                        // anywhere, including across the wrap
+    PirGuard g;
+    bool level = false, tripped = false;
+    for (int i = 0; i < 3 * PIR_NOISY_EDGES; i++) {
+      level = !level;
+      tripped |= g.step(level, now, true);
+      now += period;
+    }
+    // the first edge opens the window, so PIR_NOISY_EDGES edges span (EDGES - 1) periods
+    bool fits = (uint32_t)(PIR_NOISY_EDGES - 1) * period < PIR_NOISY_WINDOW_MS;
+    CHECK(tripped == fits && g.noisy() == fits);
+    if (tripped != fits) std::printf("  seed run %d: period %u ms\n", run, (unsigned)period);
+  }
+}
+
 static void testFoundRing() {
   std::printf("found: faces only, one per interval, newest replaces oldest, slots reused\n");
   found::Ring r;
@@ -1141,6 +1296,15 @@ int main() {
   testAutoQuietLeavesTheFaceDoor();
   testOtaHaltRestartsTheQuietTime();
   testDoorReopensWhileClosing();
+  testNoisyPirLatchesUntilRearmed();
+  testRealPirNeverTrips();
+  testRotorVibrationIsNotNoise();
+  testNoisyPirLetsTheFaceDoorClose();
+  testPirGuardRates();
+  testPirGuardAfterWeeksOfQuiet();
+  testPirGuardBurstAcrossAWindow();
+  testPirGuardAcrossAFullMillisLap();
+  testAutoPulseStopsAtTheTrip();
   testFoundRing();
   testFoundExpires();
   std::printf("\n%d checks, %d failed\n", checks, failures);

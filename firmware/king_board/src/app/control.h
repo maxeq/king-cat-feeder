@@ -30,7 +30,8 @@ enum class Cmd : uint8_t {
   Tare,
   RawDump,
   PirSelfTest,
-  Press,  // the button, from the console: dose, cancel, or close the door (bench runs)
+  Press,     // the button, from the console: dose, cancel, or close the door (bench runs)
+  PirRearm,  // a person checked a PIR the guard found noisy: read it again
 };
 
 struct Status {
@@ -38,6 +39,7 @@ struct Status {
   bool scaleOk = false;
   float grams = 0;
   bool pir = false;
+  bool pirNoisy = false;  // the PIR guard tripped: the sensor is ignored, check it
   int doorAngle = 0;
   bool doorClosed = true;
   int lightLevel = 0, lightMaxLevel = 0;  // 0..255

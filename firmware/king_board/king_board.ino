@@ -16,7 +16,8 @@
 //
 // Serial / telnet (nc <ip> 23, asks for the web password):
 //   a/A auto off/on   d button (dose/cancel/close)   f/b/s, 1..9 rotor   o/c/q, </> door   L/l light
-//   p/T PIR   g I2C scan   v/S grove   w/r/t scale   I/i/m indicator (m = PIR mirror)   ? status
+//   p/T/P PIR (P re-arms a noisy one)   g I2C scan   v/S grove   w/r/t scale
+//   I/i/m indicator (m = PIR mirror)   ? status
 
 #include "src/version.h"
 #include "src/config.h"

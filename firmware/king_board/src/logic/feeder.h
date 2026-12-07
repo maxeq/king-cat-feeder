@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include "dose.h"
 #include "messages.h"
+#include "pir_guard.h"
 
 // The feeder's state machine. Pure C++: it reads a snapshot of the inputs each
 // control tick and returns commands. It never touches hardware, so it can be
@@ -46,7 +47,7 @@ struct Outputs {
 
 class Fsm {
  public:
-  Outputs step(const Inputs& in);
+  Outputs step(const Inputs& raw);
 
   void setAuto(bool on) {
     auto_ = on;
@@ -59,6 +60,8 @@ class Fsm {
   bool dosing() const { return dose_.running(); }
   float dispensed() const { return dose_.dispensed(); }
   bool pirMotion() const { return pirLast_; }
+  bool pirNoisy() const { return pirGuard_.noisy(); }  // latched: the PIR is ignored
+  void pirRearm() { pirGuard_.rearm(); }               // a person checked the sensor
   bool catOnTray() const { return dose_.catOnTray(); }
   Alarm alarm() const { return alarm_; }
   bool doorByFace() const { return face_ != FaceDoor::Idle; }
@@ -67,8 +70,10 @@ class Fsm {
   void onDoseDone(dose::Result r, Outputs& o);
   void faceDoor(const Inputs& in, Outputs& o);
   void faceOpen(const Inputs& in, Outputs& o, const char* why);
+  void pirCheck(Inputs& in, Outputs& o);
 
   dose::Controller dose_;
+  PirGuard pirGuard_;
   bool auto_ = true, lightAlways_ = false, pirLast_ = false, timedDose_ = false;
   uint32_t pulseUntil_ = 0, blindUntil_ = 0, lightOffAt_ = 0;
   Alarm alarm_ = Alarm::None;

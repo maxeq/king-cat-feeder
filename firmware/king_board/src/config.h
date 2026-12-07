@@ -93,7 +93,11 @@ const uint32_t SCALE_SAMPLE_WAIT_MS = 300;  // setup only: each tare sample (10 
 const uint32_t PIR_WARMUP_MS = 2000;   // HC-SR501 reads garbage right after power-up
 const uint32_t PIR_BLIND_MS = 2500;    // rotor vibration trips the PIR
 const uint32_t PIR_TEST_STEP_MS = 50;  // self-test: each pull settles this long
-const uint32_t AUTO_PULSE_MS = 2000;   // auto mode: rotor pulse on motion
+// a real HC-SR501 switches at most about once in 2 s; this many edges within the window mean a
+// floating or noisy line (logic/pir_guard.h). A powered sensor warming up flips ~4 times a second
+const int PIR_NOISY_EDGES = 20;
+const uint32_t PIR_NOISY_WINDOW_MS = 2000;
+const uint32_t AUTO_PULSE_MS = 2000;  // auto mode: rotor pulse on motion
 const uint32_t MOTION_LIGHT_MS = 5000;
 const uint32_t LIGHT_RAMP_MS = 300;  // soft start so the light doesn't startle the cat
 const uint32_t BUTTON_DEBOUNCE_MS = 300;

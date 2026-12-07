@@ -113,8 +113,24 @@ void Fsm::faceDoor(const Inputs& in, Outputs& o) {
   }
 }
 
-Outputs Fsm::step(const Inputs& in) {
+// A noisy PIR line trips the guard once, with one line in the log; from then on the FSM sees
+// "quiet", so the light, auto mode and the face door work as if there were no PIR.
+void Fsm::pirCheck(Inputs& in, Outputs& o) {
+  if (pirGuard_.step(in.pir, in.now, in.pirReady && !blindUntil_)) {
+    o.log.add("!!! PIR NOISY: %d edges in %lus, ignored now. Check its power and cable, then P",
+              PIR_NOISY_EDGES, (unsigned long)(PIR_NOISY_WINDOW_MS / 1000));
+    if (pulseUntil_) {  // an auto pulse the noise started: stop feeding now
+      pulseUntil_ = 0;
+      o.rotorUs = ROT_STOP;
+    }
+  }
+  if (pirGuard_.noisy()) in.pir = false;
+}
+
+Outputs Fsm::step(const Inputs& raw) {
   Outputs o;
+  Inputs in = raw;
+  pirCheck(in, o);
 
   if (in.buttonPressed) {
     if (dose_.running()) {
