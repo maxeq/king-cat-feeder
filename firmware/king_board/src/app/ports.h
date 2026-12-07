@@ -100,7 +100,9 @@ struct Store {  // settings that survive a reboot
 };
 
 struct Log {
-  virtual void line(const char* text) = 0;  // never blocks, never allocates
+  virtual void line(const char* text) = 0;   // never blocks, never allocates
+  virtual void warn(const char* text) = 0;   // the same, counted as a warning in /health
+  virtual void error(const char* text) = 0;  // the same, counted as an error in /health
 
  protected:
   ~Log() = default;

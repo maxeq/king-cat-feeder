@@ -10,7 +10,7 @@ only that cat gets the door opened, the kibble is dosed by weight, and the scale
 
 **Status: bench prototype.** The hardware is built, and every part worked on it with the earlier
 single-file version of this firmware: weighed dosing, door, scale, light, PIR, web UI and OTA.
-This restructured version is verified by the host tests and the build, but has not run on the board yet.
+This restructured version first ran on the board in 0.2.0 (07.12.2026): dosing, door, scale, light, PIR, the camera, face → door, OTA and the hardware-in-the-loop suite all passed on the bench.
 Recognition is not wired into the feeding yet.
 The firmware talks to the Grove module and runs inference on whatever model is loaded; the cat-specific model is the next milestone.
 

@@ -33,11 +33,11 @@ def cats_page():
     photos_file = WEB / "demo_photos.json"
     if photos_file.exists():
         photos = json.loads(photos_file.read_text(encoding="utf-8"))
-        note = ("Preview with sample data: the photos are real (King, a ginger cat and a tabby), "
-                "the numbers are made up.")
+        note = ("A preview of this tab: the photos are real (King, a ginger cat and a tabby), "
+                "the numbers are made up. Found and Camera are live.")
     else:
         photos = {c: [placeholder(c)] * 3 for c in CATS}
-        note = "Preview with sample data: placeholder photos, made-up numbers."
+        note = "A preview of this tab: placeholder photos, made-up numbers. Found and Camera are live."
     return html.replace("__PHOTOS__", json.dumps(photos)).replace("__DEMO_NOTE__", note)
 
 

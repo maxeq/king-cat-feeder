@@ -299,8 +299,10 @@ void webBegin() {
   route("/light", HTTP_ANY, handleLight);
   route("/health", HTTP_GET, handleHealth);
   route("/version", HTTP_GET, []() {
-    reply(200, "application/json",
-          "{\"version\":\"" FW_VERSION "\",\"git\":\"" FW_GIT "\",\"built\":\"" FW_BUILT "\"}");
+    char json[128];
+    snprintf(json, sizeof(json), "{\"version\":\"" FW_VERSION "\",\"git\":\"" FW_GIT "\",\"built\":\"%s\"}",
+             FW_BUILT);
+    reply(200, "application/json", json);
   });
   server.begin();
   started = true;

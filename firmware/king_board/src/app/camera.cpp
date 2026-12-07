@@ -6,14 +6,18 @@
 #include "../core/log.h"
 #include "../drivers/grove.h"
 #include "../logic/found.h"
+#include "../logic/offline_gate.h"
 
 static uint32_t askedAt = 0;  // when anyone last asked the camera for something (loop task)
+
+static OfflineGate offline;  // loop task only, like askedAt
 
 static void asked() { askedAt = millis(); }
 
 void cameraRequestFrame() {
-  asked();
-  aiRequestFrame();
+  asked();  // a view is watching: the background eye stays quiet either way
+  // busy: aiRequestFrame() would drop it, so don't spend the offline try on it
+  if (!aiBusy() && offline.allow(aiStatus().online, millis())) aiRequestFrame();
 }
 void cameraRequestInvoke() {
   asked();
@@ -79,7 +83,8 @@ void cameraTick(uint32_t now) {
   AiStatus st = aiStatus();
   if (!aiBusy()) {
     bool backOff = !st.online || eyeFails >= EYE_FAILS_TO_BACK_OFF;
-    if (elapsed(now, askedAt) >= (backOff ? EYE_BACKOFF_MS : EYE_PERIOD_MS)) {
+    if (elapsed(now, askedAt) >= (backOff ? EYE_BACKOFF_MS : EYE_PERIOD_MS) &&
+        offline.allow(st.online, now)) {
       if (watched) eyeFails = st.eyeAt == eyeAsked ? eyeFails + 1 : 0;  // no new inference since
       watched = true;
       askedAt = now;

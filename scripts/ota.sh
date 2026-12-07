@@ -19,7 +19,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
 arduino-cli compile --profile king_board \
-  --build-property "compiler.cpp.extra_flags=-DFW_GIT=\"$(git rev-parse --short HEAD)\"" \
+  --build-property "compiler.cpp.extra_flags=-DFW_GIT=\"$(git rev-parse --short HEAD)\" -DFW_BUILT_AT=\"$(date -u +%Y-%m-%dT%H:%MZ)\"" \
   --output-dir "$OUT" $FW
 "$PY" "$CORE/tools/bin_signing.py" --bin "$OUT/king_board.ino.bin" --key "$KEY" --out "$OUT/signed.bin"
 python3 "$CORE/tools/espota.py" -i "$HOST" -a "$PASS" -f "$OUT/signed.bin" -r

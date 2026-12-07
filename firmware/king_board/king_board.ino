@@ -38,6 +38,12 @@
 #include "src/net/web.h"
 #include "src/net/wifi.h"
 
+#ifdef FW_BUILT_AT
+const char FW_BUILT[] = FW_BUILT_AT;  // see version.h
+#else
+const char FW_BUILT[] = __DATE__ " " __TIME__;
+#endif
+
 void setup() {
   pinMode(PIN_ROTOR, OUTPUT);
   digitalWrite(PIN_ROTOR, LOW);  // first thing, or the servos twitch during boot
@@ -48,7 +54,7 @@ void setup() {
   Serial.setTxTimeoutMs(0);  // with no one reading the USB port, drop output instead of blocking
   delay(USB_SETTLE_MS);      // give a serial monitor time to attach and catch the boot lines
   logBegin();
-  say("King board " FW_VERSION " (" FW_GIT ", built " FW_BUILT ")");  // also lands in the web log
+  sayf("King board " FW_VERSION " (" FW_GIT ", built %s)", FW_BUILT);  // also lands in the web log
   sayf("last reset: %s", resetReason());
   storeBegin();
   rollbackCheck();  // may switch back to the previous firmware after repeated crashes

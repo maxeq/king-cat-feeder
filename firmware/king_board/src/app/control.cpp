@@ -93,6 +93,8 @@ struct BoardStore : Store {
 
 struct BoardLog : Log {
   void line(const char* text) override { say(text); }
+  void warn(const char* text) override { warnf("%s", text); }
+  void error(const char* text) override { errorf("%s", text); }
 };
 
 struct Command {

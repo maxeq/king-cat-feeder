@@ -44,6 +44,18 @@ const char* resetReason() {
       return "reset pin";
     case ESP_RST_DEEPSLEEP:
       return "deep sleep";
+    case ESP_RST_USB:
+      return "usb";  // the USB serial/JTAG peripheral: a USB upload or a monitor's reset
+    case ESP_RST_JTAG:
+      return "jtag";
+    case ESP_RST_SDIO:
+      return "sdio";
+    case ESP_RST_EFUSE:
+      return "efuse error";
+    case ESP_RST_PWR_GLITCH:
+      return "power glitch";
+    case ESP_RST_CPU_LOCKUP:
+      return "cpu lockup";
     default:
       return "unknown";
   }

@@ -126,4 +126,4 @@ The layers depend only downward: `net` → `app` → `logic` and `drivers` → `
   Run the reviewers and `architecture-guard` in parallel. Send their findings to `fix-verifier` once fixed.
 - **Versioning:** SemVer in `src/version.h`, notes in `CHANGELOG.md` under Unreleased, release by tag (see README).
 - **Priorities:** architecture first. Don't start review-and-fix loops on logic edge cases unless asked; tune them on the bench.
-- **Not run on hardware yet:** this event-driven version is verified by host tests and the build only. Say so when it matters.
+- **Bench-verified since 0.2.0 (07.12.2026):** the event-driven version runs on the board. A change since then is verified by host tests and the build only until it is flashed and run on the bench: say so when it matters.

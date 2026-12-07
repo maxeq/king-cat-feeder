@@ -23,6 +23,7 @@ body{background:var(--ground);color:var(--ink);font-size:15px;line-height:1.45;p
 .top h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
 .status{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--own)}
+.dot.off{background:var(--muted)}
 .demo{font-size:12px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:6px 10px}
 .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;background:var(--sunk);border-radius:12px;padding:4px;gap:4px}
 .tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:10px;border-radius:9px;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px}
@@ -91,9 +92,8 @@ body{background:var(--ground);color:var(--ink);font-size:15px;line-height:1.45;p
 <div class="app">
   <header class="top">
     <h1>King Feeder</h1>
-    <div class="status"><span class="dot"></span>at the country house · seen 2 min ago</div>
+    <div class="status"><span class="dot" id="conn-dot"></span><span id="conn">connecting…</span></div>
   </header>
-  <div class="demo">__DEMO_NOTE__</div>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-found" aria-selected="true">Found <span class="badge" id="new-count"></span></button>
     <button role="tab" id="tab-mine" aria-selected="false">My cats</button>
@@ -119,6 +119,8 @@ const state = {
 let live = {owner:false, ownerImg:"", items:[]}, liveOk = false;   // /found from the board (test mode: a face stands in for the cat)
 async function loadFound(){
   try { const r = await fetch("/found", {cache:"no-store"}); live = await r.json(); liveOk = true; } catch (e) { liveOk = false; }
+  $("#conn").textContent = liveOk ? "board online" : "no connection to the board";
+  $("#conn-dot").classList.toggle("off", !liveOk);
   if (state.tab !== "cam" && !$("#layer").innerHTML) render();
 }
 setInterval(() => { if (state.tab !== "cam") loadFound(); }, 5000);
@@ -184,8 +186,8 @@ function renderMine(){
         <div class="meta">The door opens when the camera sees a face</div></div></div>
       <button class="btn btn-ghost" data-mark="0" data-as="forget">Forget</button>
     </div>
-    <div class="section-label">Sample data</div>` : "";
-  return me + renderMineDemo();
+` : "";
+  return me + `<div class="section-label">Sample data</div><div class="demo">__DEMO_NOTE__</div>` + renderMineDemo();
 }
 function renderMineDemo(){
   const own = state.cats.filter(c => c.role === "own");

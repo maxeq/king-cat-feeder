@@ -102,6 +102,8 @@ struct FakeLog : Log {
   FakeBoard& b;
   explicit FakeLog(FakeBoard& board) : b(board) {}
   void line(const char* text) override;
+  void warn(const char* text) override;
+  void error(const char* text) override;
 };
 
 struct FakeBoard {
@@ -121,6 +123,7 @@ struct FakeBoard {
   int eyeBest = 0;
   std::map<Key, int32_t> store;
   std::string logged;
+  int warnings = 0, errors = 0;  // lines sent through Log::warn / Log::error
   int safeCalls = 0, cutCalls = 0, scaleTicks = 0, buttonTicks = 0;
   int actuatorCalls = 0;  // anything that can move or light something
 
@@ -211,6 +214,14 @@ void FakePeers::eye(uint32_t& at, int& best) {
 int32_t FakeStore::load(Key k, int32_t fallback) { return b.store.count(k) ? b.store[k] : fallback; }
 void FakeStore::save(Key k, int32_t v) { b.store[k] = v; }
 void FakeLog::line(const char* text) { (b.logged += text) += "\n"; }
+void FakeLog::warn(const char* text) {
+  b.warnings++;
+  (b.logged += "! ") += text, b.logged += "\n";
+}
+void FakeLog::error(const char* text) {
+  b.errors++;
+  (b.logged += "!! ") += text, b.logged += "\n";
+}
 
 struct Rig {
   FakeBoard hw;
@@ -553,7 +564,8 @@ static void testNoisyPirFaultAndRearm() {
   Status s = r.ctl.status(r.hw.now);
   CHECK(s.pirNoisy && !s.pir);
   CHECK(r.hw.indicator == IndicatorMode::Blink);  // critical: someone has to look at it
-  CHECK(r.hw.logged.find("PIR NOISY") != std::string::npos);
+  CHECK(r.hw.logged.find("! PIR NOISY") != std::string::npos);
+  CHECK(r.hw.warnings == 1 && r.hw.errors == 0);  // counted in /health as a warning
   r.hw.pir = false;
   r.run(5000);
   CHECK(has(r.ctl.faultWord(r.hw.now), Fault::PirNoisy));  // no retry on its own

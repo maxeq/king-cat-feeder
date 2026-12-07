@@ -12,6 +12,7 @@
 #include "logic/feeder.h"
 #include "logic/found.h"
 #include "logic/health.h"
+#include "logic/offline_gate.h"
 
 static int failures = 0, checks = 0;
 #define CHECK(cond)                                                 \
@@ -515,6 +516,7 @@ struct Bench {
   bool owner = false;  // the camera, as the controller passes it
   uint32_t eyeAt = 0;
   int eyeBest = 0;
+  int warnLines = 0, errorLines = 0;  // log lines by level
 
   void see(int best) { eyeAt = sim.now | 1, eyeBest = best; }  // one inference, finished now
 
@@ -539,8 +541,11 @@ struct Bench {
     if (o.light == feeder::Light::On) light = 51;
     if (o.light == feeder::Light::Off) light = 0;
     if (o.indicator != feeder::Indicator::None) indicator = o.indicator;
-    for (int i = 0; i < o.log.count; i++)
+    for (int i = 0; i < o.log.count; i++) {
       (log += o.log.line[i]) += "\n";
+      warnLines += o.log.level[i] == Messages::Warn;
+      errorLines += o.log.level[i] == Messages::Error;
+    }
     sim.advance();
     return o;
   }
@@ -590,6 +595,7 @@ static void testJamRaisesAlarm() {
   b.run(DOSE_TIMEOUT + 5000);
   CHECK(b.fsm.alarm() == feeder::Alarm::NoFood);
   CHECK(b.indicator == feeder::Indicator::Blink);
+  CHECK(b.errorLines == 1 && b.warnLines == 0);  // the alarm is an error, counted in /health
 }
 
 static void testAutoModePulse() {
@@ -1068,6 +1074,7 @@ static void testNoisyPirLatchesUntilRearmed() {
     b.tick(false, i % 2);
   CHECK(b.fsm.pirNoisy());
   CHECK(countOf(b.log, "PIR NOISY") == 1);                 // one line, not one per edge
+  CHECK(b.warnLines == 1 && b.errorLines == 0);            // a warning: the feeder still works
   CHECK(countOf(b.log, "PIR: MOTION") < PIR_NOISY_EDGES);  // the flood stops at the trip
   CHECK(!b.fsm.pirMotion());
   b.run(MOTION_LIGHT_MS + 1000);
@@ -1181,6 +1188,39 @@ static void testAutoPulseStopsAtTheTrip() {
   CHECK(b.sim.rotorUs == ROT_STOP);
   b.run(100, false);
   CHECK(b.sim.rotorUs == ROT_STOP);
+}
+
+static void testOfflineGate() {
+  std::printf("offline gate: an offline camera is tried once a minute, whoever asks; online, always\n");
+  const uint32_t starts[] = {0, 0x7FFFFF00u, 0xFFFFFF00u};
+  for (uint32_t start : starts) {
+    OfflineGate g;
+    uint32_t now = start;
+    CHECK(g.allow(true, now) && g.allow(true, now));  // online: every request passes
+    CHECK(g.allow(false, now));                       // the first try offline
+    int tries = 1;
+    for (uint32_t t = 0; t < 5 * EYE_BACKOFF_MS; t += 1000)  // a view asking every second for 5 min
+      tries += g.allow(false, now += 1000);
+    CHECK(tries == 6);               // the first, then one per EYE_BACKOFF_MS
+    CHECK(g.allow(true, now));       // back online...
+    CHECK(g.allow(false, now + 1));  // ...and when it drops again, the first try goes at once
+    CHECK(!g.allow(false, now + 2));
+  }
+}
+
+static void testMessagesKeepTheirLevel() {
+  std::printf("messages: append keeps each line's level, and a full buffer drops, never overflows\n");
+  Messages a, b;
+  a.add("info %d", 1);
+  b.warn("warn %d", 2);
+  b.error("error %d", 3);
+  a.append(b);
+  CHECK(a.count == 3 && a.level[0] == Messages::Info && a.level[1] == Messages::Warn &&
+        a.level[2] == Messages::Error);
+  CHECK(std::string(a.line[2]) == "error 3");
+  for (int i = 0; i < 20; i++)
+    a.error("more %d", i);
+  CHECK(a.count == Messages::MAX && a.level[Messages::MAX - 1] == Messages::Error);
 }
 
 static void testPirGuardRates() {
@@ -1301,6 +1341,8 @@ int main() {
   testRotorVibrationIsNotNoise();
   testNoisyPirLetsTheFaceDoorClose();
   testPirGuardRates();
+  testOfflineGate();
+  testMessagesKeepTheirLevel();
   testPirGuardAfterWeeksOfQuiet();
   testPirGuardBurstAcrossAWindow();
   testPirGuardAcrossAFullMillisLap();

@@ -200,8 +200,14 @@ void Controller::resume() {
 }
 
 void Controller::applyOutputs(const feeder::Outputs& o) {
-  for (int i = 0; i < o.log.count; i++)
-    p_.log.line(o.log.line[i]);
+  for (int i = 0; i < o.log.count; i++) {
+    if (o.log.level[i] == Messages::Error)
+      p_.log.error(o.log.line[i]);
+    else if (o.log.level[i] == Messages::Warn)
+      p_.log.warn(o.log.line[i]);
+    else
+      p_.log.line(o.log.line[i]);
+  }
   if (o.rotorUs >= 0) p_.rotor.set(o.rotorUs);
   switch (o.door) {
     case feeder::Door::Open:
